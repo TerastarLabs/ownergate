@@ -1,8 +1,8 @@
-# TerastarLabs OwnerGate
+# TerastarLabs Ownergate
 
 **Code owner approval that doesn't make you review your own work.**
 
-OwnerGate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS file and publishes a **Code owner approval** commit status on pull requests. Files you own need no second reviewer on your own PRs; changes to other owners' files still need their approval.
+Ownergate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS file and publishes a **Code owner approval** commit status on pull requests. Files you own need no second reviewer on your own PRs; changes to other owners' files still need their approval.
 
 [Install the app](https://github.com/apps/terastarlabs-ownergate/installations/new) · [Product and setup](https://ownergate.terastar.net/) · [Source](https://github.com/TerastarLabs/ownergate)
 
@@ -10,16 +10,16 @@ Repositories using the hosted app need no workflow files, webhook configuration,
 
 ## Add a repo
 
-1. **Install [TerastarLabs OwnerGate](https://github.com/apps/terastarlabs-ownergate/installations/new)** on the account and select the repositories to protect. Private repositories are supported; enforcement depends on your GitHub plan.
+1. **Install [TerastarLabs Ownergate](https://github.com/apps/terastarlabs-ownergate/installations/new)** on the account and select the repositories to protect. Private repositories are supported; enforcement depends on your GitHub plan.
 2. **Add or confirm CODEOWNERS on the default branch.** For example, `.github/CODEOWNERS` containing `* @your-login`. Without CODEOWNERS, the app publishes no status.
-3. **Require the app's status.** In the default branch's ruleset or branch protection, require **Code owner approval**, selecting **TerastarLabs OwnerGate** as the source. If the status is not yet available to select, open or reopen a PR first. Turn off **Require review from Code Owners** and set required review approvals to 0 if OwnerGate should be the only review gate; other review requirements remain independent.
+3. **Require the app's status.** In the default branch's ruleset or branch protection, require **Code owner approval**, selecting **TerastarLabs Ownergate** as the source. If the status is not yet available to select, open or reopen a PR first. Turn off **Require review from Code Owners** and set required review approvals to 0 if Ownergate should be the only review gate; other review requirements remain independent.
 4. **Open a PR**, or close and reopen an existing one, to trigger evaluation. Find **Code owner approval** in the checks summary near the merge button on the **Conversation** tab. It is a commit status, with no separate check run or logs in the Checks tab.
 
 The post-install page shows this checklist. **Installation does not create CODEOWNERS or configure repository rules automatically.**
 
 ### Moving from the old GitHub Action
 
-Install and configure the app before removing the old approval gate. Preserve or add CODEOWNERS, then delete the legacy `code-owner-approval.yml` / `code-owner-review.yml` workflow (or the equivalent job in another workflow). Replace required checks from that workflow with **Code owner approval** sourced from **TerastarLabs OwnerGate**. Keep unrelated CI jobs and checks.
+Install and configure the app before removing the old approval gate. Preserve or add CODEOWNERS, then delete the legacy `code-owner-approval.yml` / `code-owner-review.yml` workflow (or the equivalent job in another workflow). Replace required checks from that workflow with **Code owner approval** sourced from **TerastarLabs Ownergate**. Keep unrelated CI jobs and checks.
 
 The app replaces the old `pull_request_target` action. No repository-level webhook is needed.
 
