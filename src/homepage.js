@@ -49,8 +49,8 @@ export const homepage = `<!doctype html>
   </section>
   <section id="agents">
     <h2>Your agent's PRs are your PRs. Merge them without an admin bypass.</h2>
-    <p>When an agent works as you, its pull requests arrive under your name. GitHub won't let you approve your own pull request, so with code owner review required, every agent PR ends in an admin merge.</p>
-    <p>Ownergate counts you as the approval for files you own, so your agent's pull requests on your code merge normally. Changes to files someone else owns still wait for them, and changes to CODEOWNERS always need an owner.</p>
+    <p>When an agent works as you, its pull requests arrive under your name. GitHub won't let you approve your own pull request, so with code owner review required, every agent PR ends in an admin merge, which skips your other required checks too.</p>
+    <p>Ownergate counts you as the approval for files you own, so <code>Code owner approval</code> passes alongside your tests and other checks, and auto-merge can land the pull request once they're all green. Changes to files someone else owns still wait for them, and changes to CODEOWNERS always need an owner.</p>
     <p>Prefer a gate on the agent? Give it its own GitHub account. Its pull requests then wait for an owner like anyone else's, and <code>#: trust @your-bot[bot]</code> lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub. For agent instructions and specs, pair it with <a href="https://linegate.terastar.net/">Linegate</a>, which keeps those files on a line budget.</p>
   </section>
   <section>

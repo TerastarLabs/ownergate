@@ -12,7 +12,7 @@ Repositories using the hosted app need no workflow files, webhook configuration,
 
 **Your agent's PRs are your PRs. Merge them without an admin bypass.**
 
-When an agent works as you, its PRs arrive under your name. GitHub won't let you approve your own PR, so with code owner review required, every agent PR ends in an admin merge. Ownergate counts you as the approval for files you own, so those PRs merge normally. Changes to files someone else owns still wait for them, and a change to CODEOWNERS always needs an owner. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
+When an agent works as you, its PRs arrive under your name. GitHub won't let you approve your own PR, so with code owner review required, every agent PR ends in an admin merge, which skips your other required checks too. Ownergate counts you as the approval for files you own, so **Code owner approval** passes alongside your tests and other checks, and auto-merge can land the PR once they're all green. Changes to files someone else owns still wait for them, and a change to CODEOWNERS always needs an owner. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
 
 To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, approvals lapse per file when it pushes changes, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
 
