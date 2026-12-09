@@ -3,7 +3,13 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"test": "node --test",
+		"test": "node --import tsx --test",
 		"deploy": "npx wrangler@4 deploy"
+	},
+	"dependencies": {
+		"hono": "^5.0.0"
+	},
+	"devDependencies": {
+		"tsx": "^4.23.15"
 	}
 }

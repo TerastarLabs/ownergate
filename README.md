@@ -88,7 +88,7 @@ The public hosted instance is at **https://ownergate.terastar.net/**, with its w
    ```bash
    openssl pkcs8 -topk8 -nocrypt -in downloaded.pem -out app.pkcs8.pem
    ```
-3. Run `npx wrangler@4 login` and edit `wrangler.jsonc` with **your** account ID, Worker name, and custom domain. The checked-in configuration targets TerastarLabs; replace it for a separate instance. The custom domain must be in the same Cloudflare account. Alternatively, remove `routes` and enable `workers_dev` to use a `workers.dev` URL. Update the app/install/documentation links in `src/homepage.js` for your instance.
+3. Run `npx wrangler@4 login` and edit `wrangler.jsonc` with **your** account ID, Worker name, and custom domain. The checked-in configuration targets TerastarLabs; replace it for a separate instance. The custom domain must be in the same Cloudflare account. Alternatively, remove `routes` and enable `workers_dev` to use a `workers.dev` URL. Update the app/install/documentation links in `src/homepage.tsx` for your instance.
 4. Deploy and set all three Worker secrets. `APP_ID` is the numeric GitHub App ID; `PRIVATE_KEY` is the PKCS#8 PEM; `WEBHOOK_SECRET` must match the app's webhook secret:
    ```bash
    npm run deploy
@@ -123,11 +123,11 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 
 ## Development
 
-Use Node.js 24 or later. There are no runtime package dependencies.
+Use Node.js 24 or later. The only runtime dependency is Hono, which routes `GET /` to the product page and `POST /webhook` to the GitHub App.
 
 ```bash
 npm test
 npx wrangler@4 deploy --dry-run
 ```
 
-`src/index.js` handles the landing page and signed webhook deliveries; `src/homepage.js` contains the product and post-install page; `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub; passing tests do not replace live verification of review, team, and trusted-bot behavior.
+`src/index.tsx` routes the landing page and signed webhook deliveries; `src/homepage.tsx` is the product page, including the post-install checklist after GitHub's install redirect; `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub; passing tests do not replace live verification of review, team, and trusted-bot behavior.
