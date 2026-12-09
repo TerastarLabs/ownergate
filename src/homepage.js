@@ -4,7 +4,7 @@ export const homepage = `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TerastarLabs Ownergate — Code owner approval</title>
-  <meta name="description" content="Code owner approval that doesn't make you review your own work, and holds coding agents' changes for the people who own the files. A GitHub App powered by your CODEOWNERS file.">
+  <meta name="description" content="Code owner approval that doesn't make you review your own work. Your agent's PRs are your PRs: merge them without an admin bypass. A GitHub App powered by your CODEOWNERS file.">
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #edf2fb; background: #101722; }
     * { box-sizing: border-box; }
@@ -48,15 +48,10 @@ export const homepage = `<!doctype html>
     <p>Need more control? Add comments GitHub ignores: <code>#: require 2</code>, <code>#: require each</code>, or <code>#: trust @dependabot[bot]</code> for verified, signed commits by a trusted author.</p>
   </section>
   <section id="agents">
-    <h2>Keep coding agents in check.</h2>
-    <p>When agents write most of the code, the people who own each path are the control point. Give each agent its own GitHub account and Ownergate treats it like any other contributor:</p>
-    <ul>
-      <li>An agent's pull request that changes files it doesn't own fails the check until an owner of each of those files approves.</li>
-      <li>A change to CODEOWNERS always needs an owner's approval, and trust rules never cover it. The rules are read from the base branch, so a pull request can't rewrite the rules it is checked against.</li>
-      <li>Approvals lapse per file. If the agent pushes again and changes a file differently, that file needs a fresh approval; untouched files keep theirs.</li>
-      <li><code>#: trust @your-bot[bot]</code> lets a specific bot through on the files you choose, only when every commit is signature-verified, authored by the bot, and committed by it or GitHub.</li>
-    </ul>
-    <p>Ownergate goes by who opened the pull request. An agent that opens pull requests as you, or that is listed as an owner, approves those files the way you would. For agent instructions and specs, pair it with <a href="https://linegate.terastar.net/">Linegate</a>, which keeps those files on a line budget.</p>
+    <h2>Your agent's PRs are your PRs. Merge them without an admin bypass.</h2>
+    <p>When an agent works as you, its pull requests arrive under your name. GitHub won't let you approve your own pull request, so with code owner review required, every agent PR ends in an admin merge.</p>
+    <p>Ownergate counts you as the approval for files you own, so your agent's pull requests on your code merge normally. Changes to files someone else owns still wait for them, and changes to CODEOWNERS always need an owner.</p>
+    <p>Prefer a gate on the agent? Give it its own GitHub account. Its pull requests then wait for an owner like anyone else's, and <code>#: trust @your-bot[bot]</code> lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub. For agent instructions and specs, pair it with <a href="https://linegate.terastar.net/">Linegate</a>, which keeps those files on a line budget.</p>
   </section>
   <section>
     <h2>Three steps to get started.</h2>

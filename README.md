@@ -8,16 +8,15 @@ Ownergate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS
 
 Repositories using the hosted app need no workflow files, webhook configuration, or repository secrets. The app uses a single shared webhook and never runs code from a pull request or stores repository data.
 
-## Keeping coding agents in check
+## Working with coding agents
 
-When agents write most of the code, the people who own each path are the control point. Give each agent its own GitHub account, and Ownergate treats its PRs like anyone else's:
+**Your agent's PRs are your PRs. Merge them without an admin bypass.**
 
-- Changes to files the agent doesn't own fail the check until an owner of each file approves.
-- A change to CODEOWNERS always needs an owner, and `#: trust` never applies to it. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
-- Approvals lapse per file: if a later push changes a file differently, that file needs a fresh approval.
-- `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub. See [Extensions](#extensions).
+When an agent works as you, its PRs arrive under your name. GitHub won't let you approve your own PR, so with code owner review required, every agent PR ends in an admin merge. Ownergate counts you as the approval for files you own, so those PRs merge normally. Changes to files someone else owns still wait for them, and a change to CODEOWNERS always needs an owner. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
 
-Ownergate goes by the PR's author. An agent that opens PRs under your account, or is listed as an owner, approves those files as you would. For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
+To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, approvals lapse per file when it pushes changes, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
+
+For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
 
 ## Add a repo
 
