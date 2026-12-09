@@ -39,8 +39,8 @@ export function Homepage({ installed }: { installed: boolean }) {
 				<head>
 					<meta charset="utf-8" />
 					<meta name="viewport" content="width=device-width, initial-scale=1" />
-					<title>TerastarLabs Ownergate — Code owner approval</title>
-					<meta name="description" content="Code owner approval that doesn't make you review your own work. Your agent's PRs are your PRs: merge them without an admin bypass. A GitHub App powered by your CODEOWNERS file." />
+					<title>Ownergate — Your code. Your owners. Your approval rules.</title>
+					<meta name="description" content="Require approval from the code owners. Own the files you changed? You already count. Ownergate follows your CODEOWNERS file without an admin bypass." />
 					<style>{css}</style>
 				</head>
 				<body>
@@ -62,43 +62,17 @@ export function Homepage({ installed }: { installed: boolean }) {
 							</aside>
 						)}
 						<div class="eyebrow">A GitHub App for CODEOWNERS</div>
-						<h1>Code owner approval that doesn't make you review your own work.</h1>
-						<p class="intro">Keep ownership checks. Skip the extra reviewer on files you own. Ownergate sets a <code>Code owner approval</code> status on your pull requests, using your repository's CODEOWNERS file.</p>
+						<h1>Your code. Your owners. Your approval rules.</h1>
+						<p class="intro">Require approval from the people who own the code. If you're the author and a code owner, you already count. No admin bypass needed.</p>
 						<div class="actions">
 							<a class="button" href="https://github.com/apps/terastarlabs-ownergate/installations/new">Install on GitHub</a>
 							<a href="https://github.com/TerastarLabs/ownergate#add-a-repo">Read the setup guide</a>
 						</div>
 						<section>
-							<h2>Your ownership rules, applied per file.</h2>
-							<ul>
-								<li>Each changed file needs approval from one of its owners. The last matching CODEOWNERS rule wins.</li>
-								<li>Your own files need no second reviewer on your pull requests. Users and <code>@org/team</code> owners are supported.</li>
-								<li>An approval lapses only when the files it covers change. An owner's changes-requested review blocks approval.</li>
-							</ul>
-							<p>Need more control? Add comments GitHub ignores: <code>#: require 2</code>, <code>#: require each</code>, or <code>#: trust @dependabot[bot]</code> for verified, signed commits by a trusted author.</p>
+							<h2>Just the code owners? You can do that.</h2>
+							<p>GitHub won't let you approve your own PR. When you're the only code owner, that can mean an admin merge. Ownergate counts your ownership, requires approval for files owned by others, and lets your other required checks do their job.</p>
 						</section>
-						<section id="agents">
-							<h2>Your agent's PRs are your PRs. Merge them without an admin bypass.</h2>
-							<p>When an agent works as you, its pull requests arrive under your name. GitHub won't let you approve your own pull request, so with code owner review required, every agent PR ends in an admin merge, which skips your other required checks too.</p>
-							<p>Ownergate counts you as the approval for files you own, so <code>Code owner approval</code> passes alongside your tests and other checks, and auto-merge can land the pull request once they're all green. Changes to files someone else owns still wait for them, and changes to CODEOWNERS always need an owner.</p>
-							<p>Prefer a gate on the agent? Give it its own GitHub account. Its pull requests then wait for an owner like anyone else's, and <code>#: trust @your-bot[bot]</code> lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub. For agent instructions and specs, pair it with <a href="https://linegate.terastar.net/">Linegate</a>, which keeps those files on a line budget.</p>
-						</section>
-						<section>
-							<h2>Three steps to get started.</h2>
-							<ol>
-								<li>Install Ownergate on your chosen repositories.</li>
-								<li>Add a CODEOWNERS file to the default branch.</li>
-								<li>Require <code>Code owner approval</code> in your ruleset, selecting this app as its source.</li>
-							</ol>
-							<p>No workflow files or repository secrets needed. The <a href="https://github.com/TerastarLabs/ownergate#add-a-repo">setup guide</a> covers existing review requirements and pull requests.</p>
-						</section>
-						<section id="status-help">
-							<h2>Waiting for a status?</h2>
-							<p><strong>Expected</strong> means GitHub has no result from OwnerGate for this commit. Confirm the app has access and CODEOWNERS exists on the PR's base branch, then close and reopen the PR to trigger an evaluation.</p>
-							<p><strong>Pending</strong> means an evaluation started. If it stays pending, or shows an error, ask the app maintainer to inspect the webhook delivery in the app's Advanced settings and redeliver it after fixing the problem. OwnerGate cannot publish a result if GitHub cannot deliver the webhook or the app cannot authenticate.</p>
-							<p>A failure that asks for an owner's approval is a completed evaluation: request the review described by the status. <a href="https://github.com/TerastarLabs/ownergate#troubleshooting">More troubleshooting help</a>.</p>
-						</section>
-						<footer>Reads pull requests, repository contents and organization members; writes commit statuses. Never runs your code or stores repository data. <a href="https://github.com/TerastarLabs/ownergate">Open source on GitHub.</a></footer>
+						<footer>Uses your existing CODEOWNERS file. No workflows or secrets to add. <a id="status-help" href="https://github.com/TerastarLabs/ownergate#troubleshooting">Status help</a> · <a href="https://github.com/TerastarLabs/ownergate">Open source</a></footer>
 					</main>
 				</body>
 			</html>

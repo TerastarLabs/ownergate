@@ -15,8 +15,8 @@ test('the homepage is the product page, without the post-install checklist', asy
 	assert.strictEqual(await head.text(), '');
 	assert.match(html, /^<!doctype html>/);
 	assert.match(html, /class="button"/);
-	assert.match(html, /Code owner approval that doesn&#39;t make you review your own work/);
-	assert.match(html, /Your agent&#39;s PRs are your PRs/);
+	assert.match(html, /Your code\. Your owners\. Your approval rules\./);
+	assert.match(html, /If you&#39;re the author and a code owner, you already count/);
 	assert.doesNotMatch(html, /Finish setting up your repositories/);
 	assert.doesNotMatch(html, /<template/);
 });
