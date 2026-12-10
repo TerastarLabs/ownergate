@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { createHmac, generateKeyPairSync, verify } from 'node:crypto';
-import worker from '../src/index.js';
+import worker from '../src/index.tsx';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
 	modulusLength: 2048,
@@ -28,7 +28,7 @@ const pull = ({ number = 7, author = 'contributor', base = 'main' } = {}) => ({
 function delivery(body, { event = 'pull_request', secret = 'shh' } = {}) {
 	const text = JSON.stringify(body);
 	const signature = `sha256=${createHmac('sha256', secret).update(text).digest('hex')}`;
-	return new Request('https://worker.example/', { method: 'POST', body: text, headers: { 'x-github-event': event, 'x-hub-signature-256': signature } });
+	return new Request('https://worker.example/webhook', { method: 'POST', body: text, headers: { 'x-github-event': event, 'x-hub-signature-256': signature } });
 }
 
 /**

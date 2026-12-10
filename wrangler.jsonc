@@ -2,8 +2,14 @@
 	"name": "ownergate",
 	"account_id": "aa865722610003422984a7f47a4a5895",
 	"routes": [{ "pattern": "ownergate.terastar.net", "custom_domain": true }],
-	"main": "src/index.js",
+	"main": "src/index.tsx",
+	// Leave the React JSX factory unset so tsconfig.json's hono/jsx runtime is used
+	"jsx_factory": "",
+	"jsx_fragment": "",
+	"tsconfig": "tsconfig.json",
 	"compatibility_date": "2026-12-01",
-	"observability": { "enabled": true }
+	"observability": { "enabled": true },
+	// Every non-main branch gets a Worker Preview from Workers Builds (no production secrets or routes)
+	"previews": {}
 	// Secrets (wrangler secret put): APP_ID, PRIVATE_KEY, WEBHOOK_SECRET
 }

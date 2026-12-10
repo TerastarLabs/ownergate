@@ -8,6 +8,16 @@ Ownergate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS
 
 Repositories using the hosted app need no workflow files, webhook configuration, or repository secrets. The app uses a single shared webhook and never runs code from a pull request or stores repository data.
 
+## Working with coding agents
+
+**Your agent's PRs are your PRs. Merge them without an admin bypass.**
+
+When an agent works as you, its PRs arrive under your name. GitHub won't let you approve your own PR, so with code owner review required, every agent PR ends in an admin merge, which skips your other required checks too. Ownergate counts you as the approval for files you own, so **Code owner approval** passes alongside your tests and other checks, and auto-merge can land the PR once they're all green. Changes to files someone else owns still wait for them, and a change to CODEOWNERS always needs an owner. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
+
+To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, approvals lapse per file when it pushes changes, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
+
+For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
+
 ## Add a repo
 
 1. **Install [TerastarLabs Ownergate](https://github.com/apps/terastarlabs-ownergate/installations/new)** on the account and select the repositories to protect. Private repositories are supported; enforcement depends on your GitHub plan.
@@ -78,7 +88,7 @@ The public hosted instance is at **https://ownergate.terastar.net/**, with its w
    ```bash
    openssl pkcs8 -topk8 -nocrypt -in downloaded.pem -out app.pkcs8.pem
    ```
-3. Run `npx wrangler@4 login` and edit `wrangler.jsonc` with **your** account ID, Worker name, and custom domain. The checked-in configuration targets TerastarLabs; replace it for a separate instance. The custom domain must be in the same Cloudflare account. Alternatively, remove `routes` and enable `workers_dev` to use a `workers.dev` URL. Update the app/install/documentation links in `src/homepage.js` for your instance.
+3. Run `npx wrangler@4 login` and edit `wrangler.jsonc` with **your** account ID, Worker name, and custom domain. The checked-in configuration targets TerastarLabs; replace it for a separate instance. The custom domain must be in the same Cloudflare account. Alternatively, remove `routes` and enable `workers_dev` to use a `workers.dev` URL. Update the app/install/documentation links in `src/homepage.tsx` for your instance.
 4. Deploy and set all three Worker secrets. `APP_ID` is the numeric GitHub App ID; `PRIVATE_KEY` is the PKCS#8 PEM; `WEBHOOK_SECRET` must match the app's webhook secret:
    ```bash
    npm run deploy
@@ -113,11 +123,11 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 
 ## Development
 
-Use Node.js 24 or later. There are no runtime package dependencies.
+Use Node.js 24 or later. The only runtime dependency is Hono, which routes `GET /` to the product page and `POST /webhook` to the GitHub App.
 
 ```bash
 npm test
 npx wrangler@4 deploy --dry-run
 ```
 
-`src/index.js` handles the landing page and signed webhook deliveries; `src/homepage.js` contains the product and post-install page; `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub; passing tests do not replace live verification of review, team, and trusted-bot behavior.
+`src/index.tsx` routes the landing page and signed webhook deliveries; `src/homepage.tsx` is the product page, including the post-install checklist after GitHub's install redirect; `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub; passing tests do not replace live verification of review, team, and trusted-bot behavior.
