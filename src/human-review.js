@@ -1,7 +1,10 @@
 // Human-review state lives in GitHub labels, comments, and reviews. No external storage.
 
 export function reviewCommand(body) {
-	const text = (body ?? '').trim();
+	// Integrations such as CodeRabbit append attribution after a blank line.
+	// Require a leading command paragraph, so quoted or embedded examples don't execute.
+	const text = (body ?? '').trim().split(/\r?\n[ \t]*\r?\n/, 1)[0];
+	if (text === '/needs-human') return { state: 'NEEDS_HUMAN' };
 	if (text === '/approved') return { state: 'APPROVED' };
 	const changes = /^\/request-changes[ \t]+(\S[\s\S]*)$/.exec(text);
 	return changes ? { state: 'CHANGES_REQUESTED', reason: changes[1] } : null;
@@ -11,7 +14,7 @@ export function reviewCommand(body) {
 export function commentReviews(comments) {
 	return comments.flatMap((comment) => {
 		const command = reviewCommand(comment.body);
-		if (!command || comment.user?.type !== 'User') return [];
+		if (!command || command.state === 'NEEDS_HUMAN' || comment.user?.type !== 'User') return [];
 		return [{ ...command, user: comment.user, submitted_at: comment.updated_at }];
 	});
 }
@@ -21,7 +24,7 @@ export async function needsHuman(request, repo, pr, comments) {
 	if (pr.labels?.some((label) => label.name.toLowerCase() === 'needs-human')) return true;
 	const checked = new Set();
 	for (const comment of comments) {
-		const activate = comment.body?.trim() === '/needs-human' || reviewCommand(comment.body)?.state === 'CHANGES_REQUESTED';
+		const activate = ['NEEDS_HUMAN', 'CHANGES_REQUESTED'].includes(reviewCommand(comment.body)?.state);
 		if (!activate || comment.user?.type !== 'User') continue;
 		const login = comment.user.login.toLowerCase();
 		if (login === pr.user.login.toLowerCase()) return true;

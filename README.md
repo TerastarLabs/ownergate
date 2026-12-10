@@ -93,7 +93,7 @@ The label means the PR requires human review. It remains after approval; the com
 /infra/ @org/platform @org/security
 ```
 
-Owners use PR **conversation comments** containing one of:
+Owners use PR **conversation comments** or submit a **Comment review** starting with one of:
 
 ```text
 /approved
@@ -103,7 +103,7 @@ Owners use PR **conversation comments** containing one of:
 /request-changes Fix the failing tests before merging
 ```
 
-The whole comment must be the command; quoted commands, code blocks, and approvals embedded in prose do not count. `/request-changes` requires a reason. Only owners of affected files count, including team members and the PR author. Native GitHub approvals and changes-requested reviews also count. The latest verdict per person wins across native reviews and commands; unrelated comments do not replace it. Deleting or editing away a command withdraws that command, so an earlier verdict may become effective again.
+The leading paragraph must be the command. Additional context or integration attribution (such as CodeRabbit Change Stack's footer) may follow a blank line. Quoted commands, code blocks, and approvals embedded in prose do not count. `/request-changes` requires a reason. `/needs-human` also works in a Comment review. Only owners of affected files count, including team members and the PR author. Native GitHub approvals and changes-requested reviews also count; pending and dismissed reviews cannot issue commands. The latest verdict per person wins across native reviews and commands; unrelated comments do not replace it. Deleting or editing away a command withdraws that command, so an earlier verdict may become effective again.
 
 Approvals apply to the PR and survive normal pushes, force pushes, and later file edits. There are no commit snapshots or comparison requests. The latest explicit verdict from each reviewer remains effective until replaced, dismissed in GitHub, or its command is withdrawn. Human review disables both the owning-author exemption and trusted-author bypass for the PR. Otherwise unowned files require approval from an owner listed anywhere in CODEOWNERS.
 

@@ -2,11 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewCommand, labelNeedsHuman } from '../src/human-review.js';
 
-test('commands must occupy the entire comment; changes requested needs a reason', () => {
+test('commands must occupy the leading paragraph; changes requested needs a reason', () => {
 	assert.deepEqual(reviewCommand(' /approved\n'), { state: 'APPROVED' });
 	assert.deepEqual(reviewCommand('/request-changes Fix tests\nand docs'), { state: 'CHANGES_REQUESTED', reason: 'Fix tests\nand docs' });
 	for (const body of ['/request-changes', '/request-changes   ', '> /approved', '```\n/approved\n```', '/approved extra', 'Please /approved', '/approved\nsome text']) {
 		assert.equal(reviewCommand(body), null);
+	}
+});
+
+test('commands allow blank-line-separated integration attribution', () => {
+	for (const newline of ['\n', '\r\n']) {
+		const footer = `${newline}${newline}<sub>Commented in [CodeRabbit Change Stack](https://app.coderabbit.ai/change-stack/example)</sub>`;
+		assert.deepEqual(reviewCommand(`/needs-human${footer}`), { state: 'NEEDS_HUMAN' });
+		assert.deepEqual(reviewCommand(`/approved${footer}`), { state: 'APPROVED' });
+		assert.deepEqual(reviewCommand(`/request-changes Fix tests${footer}`), { state: 'CHANGES_REQUESTED', reason: 'Fix tests' });
+		assert.equal(reviewCommand(`Some explanation${newline}${newline}/approved`), null);
 	}
 });
 
