@@ -80,7 +80,7 @@ A misspelled or misplaced directive fails the check and names the line. The file
 Human review is opt-in. Rules without it keep the automatic owning-author approval described above. Turn it on in either place:
 
 - **Automatically when a file matches:** add `#: require human` immediately before a CODEOWNERS rule on the base branch. As soon as Ownergate sees a matching changed path (including either side of a rename), it adds `needs-human` to the PR. The label stays even if a later push reverts that file.
-- **Manually for a PR:** apply `needs-human`, or have the PR author or someone with repository write access comment `/needs-human`. Ownergate also adds the label for the comment command.
+- **Manually for a PR:** apply `needs-human`, or have the PR author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Ownergate also adds the label for these comment commands. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
 
 The label means the PR requires human review. It remains after approval; the commit status reports the verdict. Ownergate never clears the label or resets an approval on a push. To opt out manually, remove the label and any `/needs-human` comments; a currently matching file rule will add the label again on the next evaluation. Approval counts and team requirements still apply.
 

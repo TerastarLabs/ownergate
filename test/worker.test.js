@@ -230,13 +230,22 @@ test('deleting or editing away an approval revokes it', async (t) => {
 });
 
 test('/request-changes reason blocks an owning author until a newer approval', async (t) => {
-	const options = { codeowners: '#: require human\n* @owner', pulls: [pull({ author: 'owner' })], event: 'issue_comment' };
+	// Regression: ESPresense/ESPresense#2714 uses ordinary CODEOWNERS and had no label.
+	const options = { codeowners: '* @owner', pulls: [pull({ author: 'owner' })], event: 'issue_comment' };
 	const blocked = commandComment('/request-changes Fix the tests');
 	const { statuses } = await send(t, { ...options, comments: [blocked], payload: commentPayload(blocked) });
 	assert.strictEqual(statuses.at(-1).description, '@owner requested changes: Fix the tests');
+	assert.ok(options.pulls[0].labels.some((label) => label.name === 'needs-human'));
 	const approved = commandComment('/approved', { id: 2, updated_at: '2026-12-10T11:00:00Z' });
 	const next = await send(t, { ...options, comments: [blocked, approved], payload: commentPayload(approved) });
 	assert.strictEqual(next.statuses.at(-1).state, 'success');
+});
+
+test('an outsider’s change request cannot label or block an owning author’s PR', async (t) => {
+	const comment = commandComment('/request-changes Stop', { login: 'stranger' });
+	const { statuses, calls } = await send(t, { pulls: [pull({ author: 'owner' })], comments: [comment], payload: commentPayload(comment), event: 'issue_comment' });
+	assert.strictEqual(statuses.at(-1).state, 'success');
+	assert.ok(calls.every((c) => c.method !== 'POST' || !c.path.endsWith('/labels')));
 });
 
 for (const marker of ['label', 'command']) {

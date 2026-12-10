@@ -32,6 +32,10 @@ test('changes requested by an owner of a changed file blocks; by anyone else it 
 	assert.strictEqual((await run(['src/a', 'db/b'], { reviews: [approved, review('bob', 'CHANGES_REQUESTED', 2)] })).description, '@bob requested changes');
 });
 
+test('an owning author’s explicit change request overrides automatic approval', async () => {
+	assert.strictEqual((await run(['src/a'], { author: 'alice', reviews: [review('alice', 'CHANGES_REQUESTED', 1)] })).description, '@alice requested changes');
+});
+
 test('the latest verdict wins, whatever order reviews arrive in', async () => {
 	const dismissed = [review('alice', 'DISMISSED', 2), review('alice', 'APPROVED', 1), review('alice', 'COMMENTED', 3)];
 	assert.strictEqual((await run(['src/a'], { reviews: dismissed })).state, 'failure');

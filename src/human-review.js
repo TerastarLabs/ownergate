@@ -21,7 +21,8 @@ export async function needsHuman(request, repo, pr, comments) {
 	if (pr.labels?.some((label) => label.name.toLowerCase() === 'needs-human')) return true;
 	const checked = new Set();
 	for (const comment of comments) {
-		if (comment.body?.trim() !== '/needs-human' || comment.user?.type !== 'User') continue;
+		const activate = comment.body?.trim() === '/needs-human' || reviewCommand(comment.body)?.state === 'CHANGES_REQUESTED';
+		if (!activate || comment.user?.type !== 'User') continue;
 		const login = comment.user.login.toLowerCase();
 		if (login === pr.user.login.toLowerCase()) return true;
 		if (checked.has(login)) continue;
