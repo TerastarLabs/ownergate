@@ -11,5 +11,7 @@
 	"observability": { "enabled": true },
 	// Every non-main branch gets a Worker Preview from Workers Builds (no production secrets or routes)
 	"previews": {}
+	// To enable human review commands, create a D1 database, apply migrations, then add:
+	// ,"d1_databases": [{ "binding": "HUMAN_REVIEWS", "database_name": "ownergate-human-reviews", "database_id": "<your-database-id>" }]
 	// Secrets (wrangler secret put): APP_ID, PRIVATE_KEY, WEBHOOK_SECRET
 }

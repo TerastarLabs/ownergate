@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { createHmac, generateKeyPairSync, verify } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import worker from '../src/index.tsx';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
@@ -16,12 +18,13 @@ const payload = () => ({
 	pull_request: { number: 7, head: { sha: 'head' } }
 });
 
-const pull = ({ number = 7, author = 'contributor', base = 'main' } = {}) => ({
+const pull = ({ number = 7, author = 'contributor', base = 'main', labels = [], sha = 'head' } = {}) => ({
 	number,
 	changed_files: 1,
 	commits: 1,
 	user: { login: author },
-	head: { sha: 'head' },
+	head: { sha },
+	labels: labels.map((name) => ({ name })),
 	base: { ref: base, sha: `${base}-sha` }
 });
 
@@ -35,7 +38,7 @@ function delivery(body, { event = 'pull_request', secret = 'shh' } = {}) {
  * Fakes GitHub. `reviews` is a list of responses, one per read; the last one repeats. `pulls` are the
  * open PRs, and `compare` maps a commit to the blob SHA of each file it changes.
  */
-function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owner', files = ['a.js'], compare = {}, commits = [], errors = {} } = {}) {
+function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owner', files = ['a.js'], compare = {}, commits = [], comments = [], permission = 'read', errors = {} } = {}) {
 	const calls = [];
 	const statuses = [];
 	t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -50,6 +53,13 @@ function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owne
 		}
 		if (path.includes('/contents/')) return new Response('', { status: 404 });
 		if (path === '/repos/o/r/pulls') return Response.json(pulls);
+		if (path === '/repos/o/r/issues/7/comments') return Response.json(comments);
+		if (path.startsWith('/repos/o/r/issues/comments/')) {
+			const comment = comments.find((c) => c.id === Number(path.split('/').at(-1)));
+			return comment ? Response.json(comment) : new Response('', { status: 404 });
+		}
+		if (path.endsWith('/comments')) return Response.json([]);
+		if (path.endsWith('/permission')) return Response.json({ permission });
 		if (path.endsWith('/commits')) return Response.json(commits);
 		if (path.endsWith('/files')) return Response.json(files.map((filename) => ({ filename })));
 		if (path.endsWith('/reviews')) return Response.json(reviews.length > 1 ? reviews.shift() : reviews[0]);
@@ -67,11 +77,32 @@ function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owne
 	return { calls, statuses };
 }
 
-const send = async (t, options) => {
+const send = async (t, options = {}) => {
 	const github = fakeGitHub(t, options);
-	const res = await worker.fetch(delivery(payload()), env);
+	const res = await worker.fetch(delivery(options.payload ?? payload(), { event: options.event ?? 'pull_request' }), { ...env, HUMAN_REVIEWS: options.db });
 	return { ...github, res };
 };
+
+// Exercise the actual migration and SQL using SQLite, with D1's prepared statement interface.
+function reviewDb(t) {
+	const sqlite = new DatabaseSync(':memory:');
+	sqlite.exec(readFileSync(new URL('../migrations/0001_human_reviews.sql', import.meta.url), 'utf8'));
+	t.after(() => sqlite.close());
+	return { prepare(sql) {
+		return { bind(...args) {
+			const statement = sqlite.prepare(sql);
+			return {
+				async run() { statement.run(...args); },
+				async all() { return { results: statement.all(...args) }; }
+			};
+		} };
+	} };
+}
+
+const commandComment = (body = '/approved', { id = 1, login = 'owner', type = 'User', updated_at = '2026-12-10T10:00:00Z' } = {}) =>
+	({ id, user: { id: 42, login, type }, body, updated_at });
+const commentPayload = (comment, action = 'created') => ({ ...payload(), action, pull_request: undefined,
+	issue: { number: 7, pull_request: {} }, comment, sender: comment.user });
 const approval = (commit) => [{ user: { login: 'owner' }, state: 'APPROVED', commit_id: commit, submitted_at: '2026-12-03T10:00:00Z' }];
 
 test('sets the status, authenticating as the App', async (t) => {
@@ -171,4 +202,139 @@ test('ignores other events', async (t) => {
 	const res = await worker.fetch(delivery({ zen: 'hi' }, { event: 'ping' }), env);
 	assert.strictEqual(res.status, 202);
 	assert.strictEqual(calls.length, 0);
+});
+
+test('a human directive requires explicit review from an owning author', async (t) => {
+	const { statuses } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner', pulls: [pull({ author: 'owner' })] });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('/approved from an owning author satisfies human review', async (t) => {
+	const comment = commandComment();
+	const { statuses, res } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner', pulls: [pull({ author: 'owner' })],
+		comments: [comment], payload: commentPayload(comment), event: 'issue_comment' });
+	assert.strictEqual(res.status, 200);
+	assert.strictEqual(statuses.at(-1).description, 'Approved by @owner');
+});
+
+test('redelivery cannot refresh an approval after the reviewed file changes', async (t) => {
+	const db = reviewDb(t);
+	const comment = commandComment();
+	const options = { db, codeowners: '#: require human\n* @owner', comments: [comment], payload: commentPayload(comment), event: 'issue_comment' };
+	await send(t, options);
+	const { statuses } = await send(t, { ...options, pulls: [pull({ sha: 'new' })], compare: { head: { 'a.js': '1' }, new: { 'a.js': '2' } } });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('comment approval survives a push that leaves the reviewed file unchanged', async (t) => {
+	const db = reviewDb(t);
+	const comment = commandComment();
+	const options = { db, codeowners: '#: require human\n* @owner', comments: [comment] };
+	await send(t, { ...options, payload: commentPayload(comment), event: 'issue_comment' });
+	const { statuses } = await send(t, { ...options, payload: { ...payload(), action: 'synchronize', pull_request: { head: { sha: 'new' } } },
+		pulls: [pull({ sha: 'new' })], compare: { head: { 'a.js': '1' }, new: { 'a.js': '1' } } });
+	assert.strictEqual(statuses.at(-1).state, 'success');
+});
+
+for (const [name, change] of [
+	['a bot', (c) => ({ ...c, user: { ...c.user, type: 'Bot' } })],
+	['a non-owner', (c) => ({ ...c, user: { ...c.user, login: 'stranger' } })]
+]) {
+	test(`${name} cannot satisfy a human rule with /approved`, async (t) => {
+		const comment = change(commandComment());
+		const { statuses } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner', comments: [comment], payload: commentPayload(comment), event: 'issue_comment' });
+		assert.strictEqual(statuses.at(-1).state, 'failure');
+	});
+}
+
+test('editing another owner’s comment cannot forge an approval', async (t) => {
+	const comment = commandComment();
+	const body = { ...commentPayload(comment, 'edited'), sender: { id: 99 } };
+	const { statuses } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner', comments: [comment], payload: body, event: 'issue_comment' });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('deleting or editing away an approval revokes it', async (t) => {
+	const db = reviewDb(t);
+	const comment = commandComment();
+	const options = { db, codeowners: '#: require human\n* @owner' };
+	await send(t, { ...options, comments: [comment], payload: commentPayload(comment), event: 'issue_comment' });
+	for (const comments of [[], [{ ...comment, body: 'withdrawn' }]]) {
+		const { statuses } = await send(t, { ...options, comments });
+		assert.strictEqual(statuses.at(-1).state, 'failure');
+	}
+});
+
+test('/request-changes reason blocks an owning author until a newer approval', async (t) => {
+	const db = reviewDb(t);
+	const options = { db, codeowners: '#: require human\n* @owner', pulls: [pull({ author: 'owner' })], event: 'issue_comment' };
+	const blocked = commandComment('/request-changes Fix the tests');
+	const { statuses } = await send(t, { ...options, comments: [blocked], payload: commentPayload(blocked) });
+	assert.strictEqual(statuses.at(-1).description, '@owner requested changes: Fix the tests');
+	const approved = commandComment('/approved', { id: 2, updated_at: '2026-12-10T11:00:00Z' });
+	const next = await send(t, { ...options, comments: [blocked, approved], payload: commentPayload(approved) });
+	assert.strictEqual(next.statuses.at(-1).state, 'success');
+});
+
+for (const marker of ['label', 'command']) {
+	test(`${marker} enables human review for the whole PR`, async (t) => {
+		const { statuses } = await send(t, { db: reviewDb(t), pulls: [pull({ author: 'owner', labels: marker === 'label' ? ['needs-human'] : [] })],
+			comments: marker === 'command' ? [commandComment('/needs-human')] : [] });
+		assert.strictEqual(statuses.at(-1).state, 'failure');
+	});
+}
+
+test('an outsider cannot opt someone else’s PR into human review', async (t) => {
+	const { statuses } = await send(t, { db: reviewDb(t), pulls: [pull({ author: 'owner' })], comments: [commandComment('/needs-human', { login: 'stranger' })] });
+	assert.strictEqual(statuses.at(-1).state, 'success');
+});
+
+test('a repository writer can enable human review', async (t) => {
+	const { statuses } = await send(t, { db: reviewDb(t), permission: 'write', pulls: [pull({ author: 'owner' })], comments: [commandComment('/needs-human', { login: 'writer' })] });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('a PR marker also protects otherwise unowned files', async (t) => {
+	const { statuses } = await send(t, { db: reviewDb(t), codeowners: '/src/ @owner', pulls: [pull({ author: 'owner', labels: ['needs-human'] })] });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('human review fails closed when storage is missing', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const { statuses, res } = await send(t, { codeowners: '#: require human\n* @owner' });
+	assert.strictEqual(res.status, 502);
+	assert.strictEqual(statuses.at(-1).state, 'error');
+});
+
+test('ignores comments on regular issues', async (t) => {
+	const { calls } = fakeGitHub(t);
+	const body = { ...commentPayload(commandComment()), issue: { number: 7 } };
+	const res = await worker.fetch(delivery(body, { event: 'issue_comment' }), env);
+	assert.strictEqual(res.status, 202);
+	assert.strictEqual(calls.length, 0);
+});
+
+test('label deliveries enable and disable PR opt-in without changing CODEOWNERS rules', async (t) => {
+	const db = reviewDb(t);
+	for (const action of ['labeled', 'unlabeled']) {
+		const { statuses, res } = await send(t, { db, payload: { ...payload(), action },
+			pulls: [pull({ author: 'owner', labels: action === 'labeled' ? ['needs-human'] : [] })] });
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(statuses.at(-1).state, action === 'labeled' ? 'failure' : 'success');
+	}
+	const { statuses } = await send(t, { db, codeowners: '#: require human\n* @owner', payload: { ...payload(), action: 'unlabeled' }, pulls: [pull({ author: 'owner' })] });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('a delayed delivery for an outdated comment version cannot grant approval', async (t) => {
+	const comment = commandComment();
+	const { statuses } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner',
+		comments: [{ ...comment, body: 'withdrawn', updated_at: '2026-12-10T11:00:00Z' }], payload: commentPayload(comment), event: 'issue_comment' });
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+test('native human approval satisfies a human rule', async (t) => {
+	const { statuses } = await send(t, { db: reviewDb(t), codeowners: '#: require human\n* @owner',
+		reviews: [approval('head').map((r) => ({ ...r, user: { ...r.user, type: 'User' } }))] });
+	assert.strictEqual(statuses.at(-1).state, 'success');
 });

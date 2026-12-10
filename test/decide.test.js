@@ -84,3 +84,22 @@ test('trust skips review, but never for CODEOWNERS', async () => {
 	assert.strictEqual((await check('package-lock.json')).state, 'failure');
 	assert.strictEqual((await check('CODEOWNERS', { isTrusted: true })).state, 'failure');
 });
+
+test('human review overrides author and trust exemptions and accepts a fresh human approval', async () => {
+	const needs = requirements(parseCodeowners('#: require human\n#: trust @alice\n* @alice'), ['a']);
+	const base = { author: 'alice', needs, teams, isFresh: async () => true, trusted: async () => true };
+	assert.equal((await decide({ ...base, verdicts: latestVerdicts([]) })).state, 'failure');
+	const approved = review('alice', 'APPROVED', 1);
+	assert.equal((await decide({ ...base, verdicts: latestVerdicts([{ ...approved, user: { login: 'alice', type: 'Bot' } }]) })).state, 'failure');
+	assert.equal((await decide({ ...base, verdicts: latestVerdicts([{ ...approved, user: { login: 'alice', type: 'User' } }]) })).state, 'success');
+});
+
+test('human review respects require each and distinct approval counts', async () => {
+	for (const directive of ['each', '2']) {
+		const needs = requirements(parseCodeowners(`#: require human\n#: require ${directive}\n* @alice @org/dba`), ['a']);
+		const base = { author: 'alice', needs, teams, isFresh: async () => true };
+		const reviews = ['alice', 'bob'].map((login, i) => ({ ...review(login, 'APPROVED', i), user: { login, type: 'User' } }));
+		assert.equal((await decide({ ...base, verdicts: latestVerdicts(reviews.slice(0, 1)) })).state, 'failure');
+		assert.equal((await decide({ ...base, verdicts: latestVerdicts(reviews) })).state, 'success');
+	}
+});

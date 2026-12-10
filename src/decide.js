@@ -8,7 +8,7 @@ export function latestVerdicts(reviews) {
 	const verdicts = new Map();
 	for (const r of [...reviews].sort((a, b) => new Date(a.submitted_at) - new Date(b.submitted_at))) {
 		if (!r.user || !['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
-		verdicts.set(r.user.login.toLowerCase(), { state: r.state, commit: r.commit_id });
+		verdicts.set(r.user.login.toLowerCase(), { state: r.state, commit: r.commit_id, human: r.user.type === 'User', reason: r.reason });
 	}
 	return verdicts;
 }
@@ -17,14 +17,14 @@ export function latestVerdicts(reviews) {
  * The owners each changed path needs. A change to CODEOWNERS needs some owner even when no rule
  * matches it, so that nobody can loosen the rules unreviewed.
  */
-export function requirements(rules, paths) {
+export function requirements(rules, paths, humanReview = false) {
 	const everyone = [...new Set(rules.flatMap((r) => r.owners))];
 	return paths.flatMap((path) => {
 		const protectedFile = CODEOWNERS_PATHS.includes(path);
-		const { owners = [], count = 1, each = false, trust = [] } = ruleFor(rules, path) ?? {};
-		if (!owners.length) return protectedFile ? [{ path, owners: everyone, count: 1, each: false, trust: [] }] : [];
+		const { owners = [], count = 1, each = false, human = false, trust = [] } = ruleFor(rules, path) ?? {};
+		if (!owners.length) return protectedFile || humanReview || human ? [{ path, owners: everyone, count: 1, each: false, human: human || humanReview, trust: [] }] : [];
 		// Nobody is trusted to change the rules themselves
-		return [{ path, owners, count, each, trust: protectedFile ? [] : trust }];
+		return [{ path, owners, count, each, human: human || humanReview, trust: protectedFile ? [] : trust }];
 	});
 }
 
@@ -42,33 +42,36 @@ export async function decide({ author, needs, teams, verdicts, isFresh, trusted 
 	const me = author.toLowerCase();
 	const people = (owner) => (owner.includes('/') ? [...(teams.get(owner) ?? [])] : [owner]);
 	const allOwners = new Set(needs.flatMap((n) => n.owners.flatMap(people)));
-	const blocker = [...allOwners].find((o) => o !== me && verdicts.get(o)?.state === 'CHANGES_REQUESTED');
-	if (blocker) return result('failure', `@${blocker} requested changes`);
+	const blocker = [...allOwners].find((o) => {
+		const explicit = needs.some((n) => n.human && n.owners.some((owner) => people(owner).includes(o)));
+		return (o !== me || explicit) && verdicts.get(o)?.state === 'CHANGES_REQUESTED';
+	});
+	if (blocker) return result('failure', `@${blocker} requested changes${verdicts.get(blocker).reason ? `: ${verdicts.get(blocker).reason}` : ''}`);
 
 	const approvers = new Set();
 	const missing = [];
 	for (const need of needs) {
-		if (need.trust.length && (await trusted(need.trust))) continue;
+		if (!need.human && need.trust.length && (await trusted(need.trust))) continue;
 
-		// The author, if an owner, counts as one approval
+		// Owning authors count automatically unless this path requires explicit human review.
 		const approved = new Set();
 		for (const login of new Set(need.owners.flatMap(people))) {
 			const v = verdicts.get(login);
-			if (login === me) approved.add(login);
-			else if (v?.state === 'APPROVED' && (await isFresh(v.commit, need.path))) approved.add(login);
+			if (login === me && !need.human) approved.add(login);
+			else if (v?.state === 'APPROVED' && (!need.human || v.human) && (await isFresh(v.commit, need.path))) approved.add(login);
 		}
 
 		const unmet = need.each ? need.owners.filter((o) => !people(o).some((p) => approved.has(p))) : [];
 		const short = need.count - approved.size;
-		if (unmet.length) missing.push({ path: need.path, who: unmet.map((o) => `@${o}`).join(' and ') });
-		else if (short > 0) missing.push({ path: need.path, who: `${short > 1 ? `${short} of ` : ''}${mention(need.owners)}` });
-		for (const a of approved) if (a !== me) approvers.add(a);
+		if (unmet.length) missing.push({ path: need.path, human: need.human, who: unmet.map((o) => `@${o}`).join(' and ') });
+		else if (short > 0) missing.push({ path: need.path, human: need.human, who: `${short > 1 ? `${short} of ` : ''}${mention(need.owners)}` });
+		for (const a of approved) if (a !== me || need.human) approvers.add(a);
 	}
 
 	if (missing.length) {
 		const [first] = missing;
 		const more = missing.length > 1 ? ` (+${missing.length - 1} more files)` : '';
-		return result('failure', `Waiting for ${first.who} on ${first.path}${more}`);
+		return result('failure', `Waiting for ${first.human ? 'human approval from ' : ''}${first.who} on ${first.path}${more}`);
 	}
 	if (approvers.size) return result('success', `Approved by ${[...approvers].map((a) => `@${a}`).join(', ')}`);
 	return result('success', needs.length ? 'No further review needed' : 'No changed files have owners');

@@ -3,6 +3,7 @@
 
 import { CODEOWNERS_PATHS, CodeownersError, parseCodeowners } from './codeowners.js';
 import { decide, latestVerdicts, requirements } from './decide.js';
+import { commentReviews, needsHuman } from './human-review.js';
 
 // GitHub lists at most 300 files for a comparison
 const COMPARE_LIMIT = 300;
@@ -55,7 +56,8 @@ function reader(request, repo) {
 		return new Set((members ?? []).map((m) => m.login.toLowerCase()));
 	});
 
-	const details = memo((number) => request('GET', `/repos/${repo}/pulls/${number}`));
+	// Labels can change while a delivery is running, so refresh details with every verdict.
+	const details = (number) => request('GET', `/repos/${repo}/pulls/${number}`);
 	const files = memo((number) => list(request, `/repos/${repo}/pulls/${number}/files`));
 
 	/** What a commit changes relative to the base: path to a fingerprint, or null if unknown. */
@@ -85,7 +87,7 @@ export function ownCommits(commits, total, author) {
 }
 
 /** One PR's verdict, or null if its base has no CODEOWNERS. Reviews are always read afresh. */
-async function judge(request, repo, read, number, onStart) {
+async function judge(request, repo, read, number, onStart, db) {
 	const pr = await read.details(number);
 	let rules;
 	try {
@@ -101,7 +103,10 @@ async function judge(request, repo, read, number, onStart) {
 	const files = await read.files(number);
 	if (files.length < pr.changed_files) return { state: 'failure', description: 'Too many changed files to check' };
 	const renames = new Map(files.filter((f) => f.previous_filename).map((f) => [f.previous_filename, f.filename]));
-	const needs = requirements(rules, [...files.map((f) => f.filename), ...renames.keys()]);
+	const comments = await list(request, `/repos/${repo}/issues/${number}/comments`);
+	const humanReview = await needsHuman(request, repo, pr, comments);
+	const needs = requirements(rules, [...files.map((f) => f.filename), ...renames.keys()], humanReview);
+	if (needs.some((n) => n.human) && !db) throw new Error('Human review requires the HUMAN_REVIEWS D1 binding');
 
 	const teams = new Map();
 	for (const owner of new Set(needs.flatMap((n) => n.owners))) {
@@ -117,7 +122,10 @@ async function judge(request, repo, read, number, onStart) {
 		return Boolean(then && now && now.has(file) && then.get(file) === now.get(file));
 	};
 
-	const verdicts = latestVerdicts(await list(request, `/repos/${repo}/pulls/${number}/reviews`));
+	const verdicts = latestVerdicts([
+		...await list(request, `/repos/${repo}/pulls/${number}/reviews`),
+		...await commentReviews(db, repo, number, comments)
+	]);
 	const trusted = async (logins) =>
 		logins.includes(pr.user.login.toLowerCase()) && ownCommits(await read.commits(number), pr.commits, pr.user.login);
 	return decide({ author: pr.user.login, needs, teams, verdicts, isFresh, trusted });
@@ -127,7 +135,7 @@ async function judge(request, repo, read, number, onStart) {
  * A status belongs to a commit, not a PR, so every open PR with this head is judged and the
  * strictest result is published. Otherwise a second PR with another base could turn the first green.
  */
-export async function evaluate(request, repo, sha, statusContext) {
+export async function evaluate(request, repo, sha, statusContext, db) {
 	const read = reader(request, repo);
 	let started = false;
 	const onStart = async () => {
@@ -141,7 +149,7 @@ export async function evaluate(request, repo, sha, statusContext) {
 		const open = await list(request, `/repos/${repo}/pulls?state=open`);
 		const results = [];
 		for (const pr of open.filter((p) => p.head.sha === sha)) {
-			const r = await judge(request, repo, read, pr.number, onStart);
+			const r = await judge(request, repo, read, pr.number, onStart, db);
 			if (r) results.push(r);
 		}
 		return results.find((r) => r.state === 'failure') ?? results[0] ?? null;

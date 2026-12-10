@@ -31,6 +31,7 @@ const login = (token) => token.replace(/^@/, '').toLowerCase();
 function directive(text, next, line) {
 	const [name, ...args] = text.trim().split(/\s+/);
 	if (name === 'require' && args.length === 1 && args[0] === 'each') next.each = true;
+	else if (name === 'require' && args.length === 1 && args[0] === 'human') next.human = true;
 	else if (name === 'require' && args.length === 1 && /^[1-9]\d*$/.test(args[0])) next.count = Number(args[0]);
 	else if (name === 'trust' && args.length && args.every((a) => a.startsWith('@'))) next.trust.push(...args.map(login));
 	else throw new CodeownersError(`CODEOWNERS line ${line}: unknown directive "#: ${text.trim()}"`);
@@ -42,7 +43,7 @@ function directive(text, next, line) {
  */
 export function parseCodeowners(text) {
 	const rules = [];
-	const settings = () => ({ count: 1, each: false, trust: [] });
+	const settings = () => ({ count: 1, each: false, human: false, trust: [] });
 	let next = settings();
 	let pending = 0;
 	for (const [index, raw] of text.split('\n').entries()) {

@@ -6,7 +6,7 @@ Ownergate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS
 
 [Install the app](https://github.com/apps/terastarlabs-ownergate/installations/new) · [Product and setup](https://ownergate.terastar.net/) · [Source](https://github.com/TerastarLabs/ownergate)
 
-Repositories using the hosted app need no workflow files, webhook configuration, or repository secrets. The app uses a single shared webhook and never runs code from a pull request or stores repository data.
+Repositories using the hosted app need no workflow files, webhook configuration, or repository secrets. The app uses a single shared webhook and never runs code from a pull request. Human review commands store commit snapshots, not repository contents or comment text.
 
 ## Working with coding agents
 
@@ -15,6 +15,8 @@ Repositories using the hosted app need no workflow files, webhook configuration,
 When an agent works as you, its PRs arrive under your name. GitHub won't let you approve your own PR, so with code owner review required, every agent PR ends in an admin merge, which skips your other required checks too. Ownergate counts you as the approval for files you own, so **Code owner approval** passes alongside your tests and other checks, and auto-merge can land the PR once they're all green. Changes to files someone else owns still wait for them, and a change to CODEOWNERS always needs an owner. Rules come from the base branch, so a PR can't rewrite the rules it is checked against.
 
 To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, approvals lapse per file when it pushes changes, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
+
+To require an explicit human review while keeping the agent on your account, opt a PR in with `/needs-human` or a `needs-human` label, or add `#: require human` before a CODEOWNERS rule. You can then comment `/approved` on your own PR. See [Human review](#human-review).
 
 For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
 
@@ -44,7 +46,7 @@ The `Code owner approval` status on a PR's head commit. It follows GitHub's code
 
 With these differences:
 
-- **Your own files need no review.** An author who owns a file counts as its approval.
+- **Your own files need no review by default.** An author who owns a file counts as its approval, unless human review is enabled.
 - **Approvals lapse per file.** An approval stays valid for a file until the PR changes that file differently, even after a force push. If GitHub can't list a comparison in full (300 files), the approval lapses.
 - A changes-requested review from an owner of any changed file blocks.
 - A change to CODEOWNERS always needs an owner, even if no pattern matches it.
@@ -68,9 +70,44 @@ package-lock.json  @DTTerastar
 |---|---|
 | `#: require N` | N different owners must approve. An owning author counts as one. |
 | `#: require each` | Every listed owner needs an approval: one person from each team. |
+| `#: require human` | Explicit human approval is required, including for an owning author. Overrides trust exemptions for this rule. |
 | `#: trust @login …` | PRs by these authors need no approval for these files, **only if every commit is signature-verified, authored by them, and committed by them or by GitHub**. Never applies to CODEOWNERS itself. |
 
 A misspelled or misplaced directive fails the check and names the line. The file is read from the base branch, so fixing a broken one takes an admin bypass.
+
+## Human review
+
+Human review is opt-in. Rules without it keep the automatic owning-author approval described above. Turn it on in either place:
+
+- **For a whole PR:** the PR author or someone with repository write access posts a conversation comment containing only `/needs-human`, or a collaborator applies the `needs-human` label. The marker persists across pushes. Remove the label and delete or edit away activation comments to turn it off; a CODEOWNERS requirement remains enforced.
+- **For selected paths:** add `#: require human` immediately before a CODEOWNERS rule on the base branch. It combines with `#: require 2` and `#: require each`.
+
+```text
+#: require human
+/src/ @DTTerastar
+
+#: require human
+#: require each
+/infra/ @org/platform @org/security
+```
+
+Owners use PR **conversation comments** containing one of:
+
+```text
+/approved
+```
+
+```text
+/request-changes Fix the failing tests before merging
+```
+
+The whole comment must be the command; quoted commands, code blocks, and approvals embedded in prose do not count. `/request-changes` requires a reason. Only owners of affected files count, including team members and the PR author. Native GitHub approvals and changes-requested reviews also count. The latest verdict per person wins across native reviews and commands; unrelated comments do not replace it. Deleting or editing away a command withdraws that command, so an earlier verdict may become effective again.
+
+An approval is attached to the PR head **when its webhook is first processed**, and lapses per file just like a native approval. Post another `/approved` comment after reviewing changed files. Redelivering an old command does not refresh it. If a delivery was delayed while new commits were pushed, check the current diff and approve again. Human review disables both the owning-author exemption and trusted-author bypass for affected files. Whole-PR opt-in also requires approval for otherwise unowned files, from an owner listed anywhere in CODEOWNERS.
+
+Commands and native approvals for human-required paths must come from a GitHub `User` account; bot accounts cannot satisfy them. This is an explicit attestation, not proof that a person operated the account: an agent using your credentials can post the same command.
+
+**Instance setup:** enable the Issue comment event and Issues read permission, configure the `HUMAN_REVIEWS` D1 binding, and apply the migration below. Without storage, opted-in PRs report an evaluation error. Stored snapshots contain repository name, PR number, comment version (ID, update time, and body hash), reviewer ID, and commit SHA. They retain no comment bodies or source contents. Old commands without a recorded snapshot do not count; post a new command after setup.
 
 ## Host your own instance
 
@@ -79,9 +116,9 @@ The public hosted instance is at **https://ownergate.terastar.net/**, with its w
 1. [Register a GitHub App](https://github.com/settings/apps/new):
    - Homepage and optional post-install Setup URL: your Worker's root URL.
    - Webhook URL: your Worker's `/webhook` URL (use a placeholder until deployed), with a random webhook secret generated using `openssl rand -hex 32` and saved outside the repository.
-   - Repository permissions: **Commit statuses** read and write, **Pull requests** read, **Contents** read.
+   - Repository permissions: **Commit statuses** read and write, **Pull requests** read, **Contents** read, **Issues** read (PR conversation comments).
    - Organization permissions: **Members** read, to resolve teams.
-   - Events: **Pull request** and **Pull request review**.
+   - Events: **Pull request**, **Pull request review**, and **Issue comment** (created, edited, and deleted comments). Pull request label events enable label opt-in.
    - Leave OAuth callback, installation user authorization, and device flow disabled.
    - Where it can be installed: **Any account** if your repos span more than one user or organization. Others could then install it too, and their events would use your Worker.
 2. Generate a private key and convert it to PKCS#8, which WebCrypto needs. Keep both files outside the repository with permissions restricted to your user:
@@ -97,7 +134,19 @@ The public hosted instance is at **https://ownergate.terastar.net/**, with its w
    npx wrangler@4 secret put WEBHOOK_SECRET
    ```
 
-5. Set the app's webhook URL to your deployed `/webhook` endpoint, with SSL verification enabled. Install on a test repository, complete [Add a repo](#add-a-repo), and confirm a real delivery returns HTTP 200 in the app's **Advanced** settings.
+5. For human review commands, create a D1 database with `npx wrangler@4 d1 create ownergate-human-reviews`. Add its returned ID to `wrangler.jsonc`:
+
+   ```jsonc
+   "d1_databases": [{
+     "binding": "HUMAN_REVIEWS",
+     "database_name": "ownergate-human-reviews",
+     "database_id": "<returned-database-id>"
+   }]
+   ```
+
+   Run `npx wrangler@4 d1 migrations apply HUMAN_REVIEWS --remote`, then deploy again. For local development, apply with `--local`. Existing installations must accept the new Issues read permission, and the App must subscribe to Issue comment events before using commands. Preview environments need a separate database and migration; keep production snapshots out of previews.
+
+6. Set the app's webhook URL to your deployed `/webhook` endpoint, with SSL verification enabled. Install on a test repository, complete [Add a repo](#add-a-repo), and confirm a real delivery returns HTTP 200 in the app's **Advanced** settings.
 
 Never commit keys, webhook secrets, or local credential files. Retain a secured backup or remove local key files after storing them in Cloudflare, according to your backup policy.
 
@@ -109,7 +158,7 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 
 - Requiring the status from the App is what stops a collaborator's own workflow from forging it. Without that source selected, anyone with write access can.
 - A status belongs to a commit. When open PRs share a head commit, the strictest result is published, but a new PR shows the earlier status until its delivery is handled.
-- There is no scheduled re-check. If a delivery fails, redeliver it from the App's **Advanced** page. CODEOWNERS and team membership changes apply at a PR's next push or review.
+- There is no scheduled re-check. If a delivery fails, redeliver it from the App's **Advanced** page. CODEOWNERS and team membership changes apply at a PR's next push, review, comment, or label event.
 - PRs with more files than GitHub's API lists fail.
 - Team rules require the installation's organization-members read permission and access to the named team. Trust rules fail closed when GitHub's commit identity or signature verification does not match.
 
