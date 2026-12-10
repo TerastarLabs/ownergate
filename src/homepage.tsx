@@ -72,6 +72,10 @@ export function Homepage({ installed }: { installed: boolean }) {
 							<h2>Just the code owners? You can do that.</h2>
 							<p>GitHub won't let you approve your own PR. When you're the only code owner, that can mean an admin merge. Ownergate counts your ownership, requires approval for files owned by others, and lets your other required checks do their job.</p>
 						</section>
+						<section>
+							<h2>Want an explicit human review?</h2>
+							<p>Opt a PR in with a <code>/needs-human</code> comment or a <code>needs-human</code> label. Add <code>#: require human</code> before a CODEOWNERS rule to automatically label PRs touching those files. Owners can comment <code>/approved</code> on their own PRs, or <code>/request-changes reason</code> to block. Approvals stay valid across pushes. No database or repository configuration needed beyond CODEOWNERS.</p>
+						</section>
 						<footer>Uses your existing CODEOWNERS file. No workflows or secrets to add. <a id="status-help" href="https://github.com/TerastarLabs/ownergate#troubleshooting">Status help</a> · <a href="https://github.com/TerastarLabs/ownergate">Open source</a></footer>
 					</main>
 				</body>

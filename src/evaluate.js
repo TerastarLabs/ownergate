@@ -3,9 +3,7 @@
 
 import { CODEOWNERS_PATHS, CodeownersError, parseCodeowners } from './codeowners.js';
 import { decide, latestVerdicts, requirements } from './decide.js';
-
-// GitHub lists at most 300 files for a comparison
-const COMPARE_LIMIT = 300;
+import { commentReviews, needsHuman, labelNeedsHuman } from './human-review.js';
 
 export function publishStatus(request, repo, sha, context, result) {
 	return request('POST', `/repos/${repo}/statuses/${sha}`, {
@@ -55,19 +53,13 @@ function reader(request, repo) {
 		return new Set((members ?? []).map((m) => m.login.toLowerCase()));
 	});
 
-	const details = memo((number) => request('GET', `/repos/${repo}/pulls/${number}`));
+	// Labels can change while a delivery is running, so refresh details with every verdict.
+	const details = (number) => request('GET', `/repos/${repo}/pulls/${number}`);
 	const files = memo((number) => list(request, `/repos/${repo}/pulls/${number}/files`));
-
-	/** What a commit changes relative to the base: path to a fingerprint, or null if unknown. */
-	const changes = memo(async (range) => {
-		const comparison = await request('GET', `/repos/${repo}/compare/${range}?per_page=1`).catch(orNull([404, 422]));
-		if (!comparison?.files || comparison.files.length >= COMPARE_LIMIT) return null;
-		return new Map(comparison.files.map((f) => [f.filename, `${f.status}:${f.sha}:${f.previous_filename ?? ''}`]));
-	});
 
 	const commits = memo((number) => list(request, `/repos/${repo}/pulls/${number}/commits`));
 
-	return { rules, team, details, files, changes, commits };
+	return { rules, team, details, files, commits };
 }
 
 /**
@@ -101,26 +93,25 @@ async function judge(request, repo, read, number, onStart) {
 	const files = await read.files(number);
 	if (files.length < pr.changed_files) return { state: 'failure', description: 'Too many changed files to check' };
 	const renames = new Map(files.filter((f) => f.previous_filename).map((f) => [f.previous_filename, f.filename]));
-	const needs = requirements(rules, [...files.map((f) => f.filename), ...renames.keys()]);
+	const comments = await list(request, `/repos/${repo}/issues/${number}/comments`);
+	const paths = [...files.map((f) => f.filename), ...renames.keys()];
+	const matchedHumanRule = requirements(rules, paths).some((n) => n.human);
+	const humanReview = matchedHumanRule || await needsHuman(request, repo, pr, comments);
+	if (humanReview) await labelNeedsHuman(request, repo, pr);
+	const needs = requirements(rules, paths, humanReview);
 
 	const teams = new Map();
 	for (const owner of new Set(needs.flatMap((n) => n.owners))) {
 		if (owner.includes('/')) teams.set(owner, await read.team(owner));
 	}
 
-	// An approval covers a file if the PR changed it the same way then as it does now
-	const isFresh = async (commit, path) => {
-		if (commit === pr.head.sha) return true;
-		const then = await read.changes(`${pr.base.sha}...${commit}`);
-		const now = await read.changes(`${pr.base.sha}...${pr.head.sha}`);
-		const file = renames.get(path) ?? path;
-		return Boolean(then && now && now.has(file) && then.get(file) === now.get(file));
-	};
-
-	const verdicts = latestVerdicts(await list(request, `/repos/${repo}/pulls/${number}/reviews`));
+	const verdicts = latestVerdicts([
+		...await list(request, `/repos/${repo}/pulls/${number}/reviews`),
+		...commentReviews(comments)
+	]);
 	const trusted = async (logins) =>
 		logins.includes(pr.user.login.toLowerCase()) && ownCommits(await read.commits(number), pr.commits, pr.user.login);
-	return decide({ author: pr.user.login, needs, teams, verdicts, isFresh, trusted });
+	return decide({ author: pr.user.login, needs, teams, verdicts, trusted });
 }
 
 /**

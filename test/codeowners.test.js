@@ -37,6 +37,13 @@ test('directives apply to the next rule only', () => {
 	assert.deepStrictEqual([second.count, second.trust], [1, []]);
 });
 
+test('human review combines with counts and applies only to the next rule', () => {
+	const [first, second] = parseCodeowners('#: require human\n#: require 2\n/a @x @y\n/b @x');
+	assert.strictEqual(first.human, true);
+	assert.strictEqual(first.count, 2);
+	assert.strictEqual(second.human, false);
+});
+
 test('a bad directive is an error naming its line', () => {
 	for (const text of ['#: requre 2\n* @a', '#: require 0\n* @a', '#: trust bot\n* @a', '* @a\n#: require 2', '#: require 2\n!x @a']) {
 		assert.throws(() => parseCodeowners(text), /CODEOWNERS line \d/, text);
