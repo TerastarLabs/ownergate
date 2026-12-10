@@ -17,7 +17,7 @@ function relevant(event, payload) {
 	if (!ACTIONS[event]?.includes(payload.action)) return false;
 	if (event === 'issue_comment') {
 		if (!payload.issue?.pull_request) return false;
-		const command = (body) => body?.trim() === '/needs-human' || Boolean(reviewCommand(body));
+		const command = (body) => Boolean(reviewCommand(body));
 		return command(payload.comment?.body) || command(payload.changes?.body?.from);
 	}
 	if (event === 'pull_request' && ['labeled', 'unlabeled'].includes(payload.action)) {

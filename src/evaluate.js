@@ -94,9 +94,13 @@ async function judge(request, repo, read, number, onStart) {
 	if (files.length < pr.changed_files) return { state: 'failure', description: 'Too many changed files to check' };
 	const renames = new Map(files.filter((f) => f.previous_filename).map((f) => [f.previous_filename, f.filename]));
 	const comments = await list(request, `/repos/${repo}/issues/${number}/comments`);
+	const reviews = await list(request, `/repos/${repo}/pulls/${number}/reviews`);
+	// GitHub sends a Comment review as pull_request_review, not issue_comment.
+	// Reuse the reviews we already fetch, excluding pending and dismissed review commands.
+	const commandSources = [...comments, ...reviews.filter((r) => r.state === 'COMMENTED').map((r) => ({ ...r, updated_at: r.submitted_at }))];
 	const paths = [...files.map((f) => f.filename), ...renames.keys()];
 	const matchedHumanRule = requirements(rules, paths).some((n) => n.human);
-	const humanReview = matchedHumanRule || await needsHuman(request, repo, pr, comments);
+	const humanReview = matchedHumanRule || await needsHuman(request, repo, pr, commandSources);
 	if (humanReview) await labelNeedsHuman(request, repo, pr);
 	const needs = requirements(rules, paths, humanReview);
 
@@ -106,8 +110,8 @@ async function judge(request, repo, read, number, onStart) {
 	}
 
 	const verdicts = latestVerdicts([
-		...await list(request, `/repos/${repo}/pulls/${number}/reviews`),
-		...commentReviews(comments)
+		...reviews,
+		...commentReviews(commandSources)
 	]);
 	const trusted = async (logins) =>
 		logins.includes(pr.user.login.toLowerCase()) && ownCommits(await read.commits(number), pr.commits, pr.user.login);

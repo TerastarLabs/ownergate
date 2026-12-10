@@ -353,3 +353,49 @@ test('editing a command into ordinary text still triggers reevaluation', async (
 	assert.strictEqual(res.status, 200);
 	assert.strictEqual(statuses.at(-1).state, 'failure');
 });
+
+const stackFooter = '\n\n<sub>Commented in [CodeRabbit Change Stack](https://app.coderabbit.ai/change-stack/ESPresense/ESPresense-companion/pull/1933)</sub>';
+const commentedReview = (body, state = 'COMMENTED', login = 'owner', type = 'User') => ({
+	user: { login, type }, body, state, submitted_at: '2026-12-10T23:31:24Z', commit_id: 'head'
+});
+
+test('/needs-human in a submitted Comment review with attribution adds the label', async (t) => {
+	// Regression: ESPresense/ESPresense-companion#1933 posted via CodeRabbit Change Stack.
+	const { statuses, calls, res } = await send(t, { pulls: [pull({ author: 'owner' })],
+		event: 'pull_request_review', payload: { ...payload(), action: 'submitted' }, reviews: [[commentedReview(`/needs-human${stackFooter}`)]] });
+	assert.strictEqual(res.status, 200);
+	assert.ok(calls.some((c) => c.method === 'POST' && c.path.endsWith('/issues/7/labels')));
+	assert.strictEqual(statuses.at(-1).state, 'failure');
+});
+
+for (const [command, state] of [['/approved', 'success'], ['/request-changes Fix tests', 'failure']]) {
+	test(`${command} counts in a Comment review with attribution`, async (t) => {
+		const { statuses } = await send(t, { pulls: [pull({ author: 'owner', labels: ['needs-human'] })],
+			reviews: [[commentedReview(`${command}${stackFooter}`)]] });
+		assert.strictEqual(statuses.at(-1).state, state);
+		if (state === 'failure') assert.strictEqual(statuses.at(-1).description, '@owner requested changes: Fix tests');
+	});
+}
+
+for (const state of ['DISMISSED', 'PENDING']) {
+	test(`${state} review commands cannot approve or enable human review`, async (t) => {
+		const pending = await send(t, { pulls: [pull({ author: 'owner', labels: ['needs-human'] })], reviews: [[commentedReview('/approved', state)]] });
+		assert.strictEqual(pending.statuses.at(-1).state, 'failure');
+		const unflagged = await send(t, { pulls: [pull({ author: 'owner' })], reviews: [[commentedReview('/needs-human', state)]] });
+		assert.strictEqual(unflagged.statuses.at(-1).state, 'success');
+	});
+}
+
+test('attribution works in conversation commands without relaxing actor restrictions', async (t) => {
+	const command = commandComment(`/needs-human${stackFooter}`);
+	const activated = await send(t, { pulls: [pull({ author: 'owner' })], comments: [command], payload: commentPayload(command), event: 'issue_comment' });
+	assert.strictEqual(activated.res.status, 200);
+	assert.strictEqual(activated.statuses.at(-1).state, 'failure');
+	for (const [review, labels, state] of [
+		[commentedReview(`/needs-human${stackFooter}`, 'COMMENTED', 'stranger'), [], 'success'],
+		[commentedReview(`/approved${stackFooter}`, 'COMMENTED', 'owner', 'Bot'), ['needs-human'], 'failure']
+	]) {
+		const { statuses } = await send(t, { pulls: [pull({ author: 'owner', labels })], reviews: [[review]] });
+		assert.strictEqual(statuses.at(-1).state, state);
+	}
+});
