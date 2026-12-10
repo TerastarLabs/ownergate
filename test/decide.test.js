@@ -6,8 +6,8 @@ import { decide, latestVerdicts, requirements } from '../src/decide.js';
 const rules = parseCodeowners('/src/ @alice\n/db/ @org/dba\n');
 const teams = new Map([['org/dba', new Set(['bob', 'carol'])]]);
 const review = (login, state, minute, commit = 'head') => ({ user: { login }, state, commit_id: commit, submitted_at: `2026-12-03T10:${String(minute).padStart(2, '0')}:00Z` });
-const run = (paths, { author = 'dev', reviews = [], isFresh = async () => true } = {}) =>
-	decide({ author, needs: requirements(rules, paths), teams, verdicts: latestVerdicts(reviews), isFresh });
+const run = (paths, { author = 'dev', reviews = [] } = {}) =>
+	decide({ author, needs: requirements(rules, paths), teams, verdicts: latestVerdicts(reviews) });
 
 test('each owned file needs one of its owners', async () => {
 	const paths = ['src/a', 'db/b'];
@@ -37,8 +37,8 @@ test('the latest verdict wins, whatever order reviews arrive in', async () => {
 	assert.strictEqual((await run(['src/a'], { reviews: dismissed })).state, 'failure');
 });
 
-test('a stale approval does not count', async () => {
-	assert.strictEqual((await run(['src/a'], { reviews: [review('alice', 'APPROVED', 1, 'old')], isFresh: async () => false })).state, 'failure');
+test('approvals remain valid after the file changes', async () => {
+	assert.strictEqual((await run(['src/a'], { reviews: [review('alice', 'APPROVED', 1, 'old')] })).state, 'success');
 });
 
 test('long descriptions are cut to the status limit', async () => {
@@ -62,7 +62,6 @@ const check = (path, { author = 'dev', approvers = [], isTrusted = false } = {})
 		needs: requirements(extended, [path]),
 		teams,
 		verdicts: latestVerdicts(approvers.map((a, i) => review(a, 'APPROVED', i))),
-		isFresh: async () => true,
 		trusted: async () => isTrusted
 	});
 
@@ -85,9 +84,9 @@ test('trust skips review, but never for CODEOWNERS', async () => {
 	assert.strictEqual((await check('CODEOWNERS', { isTrusted: true })).state, 'failure');
 });
 
-test('human review overrides author and trust exemptions and accepts a fresh human approval', async () => {
+test('human review overrides author and trust exemptions and accepts a human approval', async () => {
 	const needs = requirements(parseCodeowners('#: require human\n#: trust @alice\n* @alice'), ['a']);
-	const base = { author: 'alice', needs, teams, isFresh: async () => true, trusted: async () => true };
+	const base = { author: 'alice', needs, teams, trusted: async () => true };
 	assert.equal((await decide({ ...base, verdicts: latestVerdicts([]) })).state, 'failure');
 	const approved = review('alice', 'APPROVED', 1);
 	assert.equal((await decide({ ...base, verdicts: latestVerdicts([{ ...approved, user: { login: 'alice', type: 'Bot' } }]) })).state, 'failure');
@@ -97,7 +96,7 @@ test('human review overrides author and trust exemptions and accepts a fresh hum
 test('human review respects require each and distinct approval counts', async () => {
 	for (const directive of ['each', '2']) {
 		const needs = requirements(parseCodeowners(`#: require human\n#: require ${directive}\n* @alice @org/dba`), ['a']);
-		const base = { author: 'alice', needs, teams, isFresh: async () => true };
+		const base = { author: 'alice', needs, teams };
 		const reviews = ['alice', 'bob'].map((login, i) => ({ ...review(login, 'APPROVED', i), user: { login, type: 'User' } }));
 		assert.equal((await decide({ ...base, verdicts: latestVerdicts(reviews.slice(0, 1)) })).state, 'failure');
 		assert.equal((await decide({ ...base, verdicts: latestVerdicts(reviews) })).state, 'success');

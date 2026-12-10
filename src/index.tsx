@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { evaluate, publishStatus } from './evaluate.js';
 import { Homepage, justInstalled } from './homepage.tsx';
 import { appJwt, client, verifySignature } from './github.js';
-import { recordCommand } from './human-review.js';
+import { reviewCommand } from './human-review.js';
 
 const ACTIONS = {
 	pull_request: ['opened', 'reopened', 'synchronize', 'ready_for_review', 'edited', 'closed', 'labeled', 'unlabeled'],
@@ -15,7 +15,14 @@ const ACTIONS = {
 /** Whether this delivery can change a status. */
 function relevant(event, payload) {
 	if (!ACTIONS[event]?.includes(payload.action)) return false;
-	if (event === 'issue_comment') return Boolean(payload.issue?.pull_request);
+	if (event === 'issue_comment') {
+		if (!payload.issue?.pull_request) return false;
+		const command = (body) => body?.trim() === '/needs-human' || Boolean(reviewCommand(body));
+		return command(payload.comment?.body) || command(payload.changes?.body?.from);
+	}
+	if (event === 'pull_request' && ['labeled', 'unlabeled'].includes(payload.action)) {
+		return payload.label?.name.toLowerCase() === 'needs-human';
+	}
 	// Of the edits to a PR, only retargeting matters
 	if (event === 'pull_request' && payload.action === 'edited') return Boolean(payload.changes?.base);
 	return true;
@@ -48,9 +55,8 @@ app.post('/webhook', async (c) => {
 		if (event === 'issue_comment') {
 			const pr = await request('GET', `/repos/${repo}/pulls/${payload.issue.number}`);
 			sha = pr.head.sha;
-			await recordCommand(c.env.HUMAN_REVIEWS, request, repo, payload, sha);
 		}
-		const result = await evaluate(request, repo, sha, context, c.env.HUMAN_REVIEWS);
+		const result = await evaluate(request, repo, sha, context);
 		return c.text(result ? `${result.state}: ${result.description}` : 'No status to set');
 	} catch (error) {
 		console.error('OwnerGate evaluation failed', error);

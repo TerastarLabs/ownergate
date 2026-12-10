@@ -8,7 +8,7 @@ export function latestVerdicts(reviews) {
 	const verdicts = new Map();
 	for (const r of [...reviews].sort((a, b) => new Date(a.submitted_at) - new Date(b.submitted_at))) {
 		if (!r.user || !['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
-		verdicts.set(r.user.login.toLowerCase(), { state: r.state, commit: r.commit_id, human: r.user.type === 'User', reason: r.reason });
+		verdicts.set(r.user.login.toLowerCase(), { state: r.state, human: r.user.type === 'User', reason: r.reason });
 	}
 	return verdicts;
 }
@@ -35,10 +35,9 @@ const mention = (names) => names.map((n) => `@${n}`).join(' or ');
  * @param needs    from requirements()
  * @param teams    Map of "org/team" to a Set of lower-cased member logins
  * @param verdicts from latestVerdicts()
- * @param isFresh  (commit, path) => whether an approval of that commit still covers the path
  * @param trusted  (logins) => whether the author is one of them and wrote every commit
  */
-export async function decide({ author, needs, teams, verdicts, isFresh, trusted }) {
+export async function decide({ author, needs, teams, verdicts, trusted }) {
 	const me = author.toLowerCase();
 	const people = (owner) => (owner.includes('/') ? [...(teams.get(owner) ?? [])] : [owner]);
 	const allOwners = new Set(needs.flatMap((n) => n.owners.flatMap(people)));
@@ -58,7 +57,7 @@ export async function decide({ author, needs, teams, verdicts, isFresh, trusted 
 		for (const login of new Set(need.owners.flatMap(people))) {
 			const v = verdicts.get(login);
 			if (login === me && !need.human) approved.add(login);
-			else if (v?.state === 'APPROVED' && (!need.human || v.human) && (await isFresh(v.commit, need.path))) approved.add(login);
+			else if (v?.state === 'APPROVED' && (!need.human || v.human)) approved.add(login);
 		}
 
 		const unmet = need.each ? need.owners.filter((o) => !people(o).some((p) => approved.has(p))) : [];
