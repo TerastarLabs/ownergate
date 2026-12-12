@@ -22,10 +22,27 @@ export async function appJwt(appId, pem, now = Math.floor(Date.now() / 1000)) {
 	return `${unsigned}.${base64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(unsigned)))}`;
 }
 
+export class GitHubError extends Error {
+	constructor(method, path, { response, body, cause, label }) {
+		super(`${method} ${path}: ${response?.status ?? 'connection failed'} ${body ?? ''}`, { cause });
+		// Match operations independently of the organization, repository and query string.
+		this.path = path.split('?')[0].replace(/^\/repos\/[^/]+\/[^/]+\//, '/');
+		this.status = response?.status;
+		this.label = label;
+		this.requestId = response?.headers.get('x-github-request-id');
+		this.permissions = response?.headers.get('x-accepted-github-permissions');
+		this.retryAfter = response?.headers.get('retry-after');
+		this.reset = response?.headers.get('x-ratelimit-reset');
+		this.rateLimited = this.status === 429 || (this.status === 403 && (
+			response.headers.get('x-ratelimit-remaining') === '0' || this.retryAfter || /rate limit/i.test(body)
+		));
+	}
+}
+
 /** A client for one token: request(method, path, body) resolves to the parsed response. */
 export function client(token, fetcher = fetch) {
 	return async (method, path, body) => {
-		const res = await fetcher(`${API}${path}`, {
+		const options = {
 			method,
 			headers: {
 				authorization: `Bearer ${token}`,
@@ -34,8 +51,15 @@ export function client(token, fetcher = fetch) {
 				'x-github-api-version': '2022-11-28'
 			},
 			body: body && JSON.stringify(body)
-		});
-		if (!res.ok) throw Object.assign(new Error(`${method} ${path}: ${res.status} ${await res.text()}`), { status: res.status });
+		};
+		const label = body?.labels?.[0] ?? body?.name;
+		let res;
+		try {
+			res = await fetcher(`${API}${path}`, options);
+		} catch (cause) {
+			throw new GitHubError(method, path, { cause, label });
+		}
+		if (!res.ok) throw new GitHubError(method, path, { label, response: res, body: await res.text() });
 		return res.json();
 	};
 }

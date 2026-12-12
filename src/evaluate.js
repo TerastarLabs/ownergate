@@ -7,7 +7,7 @@ import { commentReviews, needsHuman, labelOwnergate, syncNeedsHuman } from './hu
 
 export function publishStatus(request, repo, sha, context, result) {
 	return request('POST', `/repos/${repo}/statuses/${sha}`, {
-		...result, context, target_url: 'https://ownergate.terastar.net/#status-help'
+		target_url: 'https://ownergate.terastar.net/#status-help', ...result, context
 	});
 }
 
