@@ -14,6 +14,9 @@ a:hover{opacity:.8}
 .wrap{width:min(1120px,89%);margin:auto}
 header{background:var(--ink);color:white}
 nav,.brand,.row,footer,.actions{display:flex;align-items:center;gap:22px}
+.family{display:flex;align-items:center;gap:22px;flex-wrap:wrap}.family a{font-size:14px;color:#c5d8d8}.family a[aria-current]{color:var(--accent)}.family a:hover{text-decoration:underline}.family a:first-child{margin-right:auto}.family a:not(:first-child):before{content:"";display:inline-block;border-radius:50%;background:var(--dot);width:8px;height:8px;margin-right:6px}.family a:nth-child(2){--dot:#b4f799}.family a:nth-child(3){--dot:#99caff}.family a:nth-child(4){--dot:#d1b8ff}
+@media(max-width:960px){nav{flex-wrap:wrap}.family{order:3;width:100%;justify-content:space-between;gap:12px}.family a:first-child{margin:0}.family a{font-size:13px}}
+@media(max-width:480px){.family a:first-child{width:100%}footer{flex-wrap:wrap}footer .button{max-width:100%}.family{gap:10px}.row a{font-size:13px}nav{gap:14px}}
 nav,footer{justify-content:space-between;padding:24px 0}
 nav{border-bottom:1px solid #ffffff25}
 nav a,footer a{font-weight:600;font-size:15px;text-decoration:none}
@@ -124,6 +127,12 @@ export function Homepage({ installed }: { installed: boolean }) {
                   <img src={icon} width="34" height="34" alt="" />
                   Ownergate
                 </a>
+                <div class="family">
+                  <a href="https://terastar.net/">Terastar Labs ↗</a>
+                  <a href="https://labelgate.terastar.net/">Labelgate</a>
+                  <a href="https://ownergate.terastar.net/" aria-current="page">Ownergate</a>
+                  <a href="https://linegate.terastar.net/">Linegate</a>
+                </div>
                 <div class="row">
                   <a href="#setup">Setup</a>
                   <a href="#config">CODEOWNERS</a>
