@@ -9,7 +9,7 @@ test('the homepage is the product page, without the post-install checklist', asy
 	const html = await res.text();
 	assert.strictEqual(res.status, 200);
 	assert.strictEqual(res.headers.get('content-type'), 'text/html; charset=UTF-8');
-	assert.strictEqual(res.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+	assert.strictEqual(res.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
 	const head = await worker.fetch(new Request('https://ownergate.example/', { method: 'HEAD' }));
 	assert.strictEqual(head.status, 200);
 	assert.strictEqual(await head.text(), '');
