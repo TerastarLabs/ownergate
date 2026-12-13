@@ -42,6 +42,8 @@ function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owne
 	t.mock.method(globalThis, 'fetch', async (url, init) => {
 		const { pathname: path, searchParams } = new URL(url);
 		calls.push({ path, method: init.method, body: init.body && JSON.parse(init.body), auth: init.headers.authorization });
+		if (errors[path] instanceof Error) throw errors[path];
+		if (errors[path] instanceof Response) return errors[path].clone();
 		if (errors[path]) return Response.json({ message: 'GitHub unavailable' }, { status: errors[path] });
 		const number = Number(/\/pulls\/(\d+)/.exec(path)?.[1]);
 		if (path.endsWith('/access_tokens')) return Response.json({ token: 'installation-token' });
@@ -130,8 +132,8 @@ test('an API failure replaces pending with an error and fails the delivery for r
 	const { statuses, res } = await send(t, { errors: { '/repos/o/r/pulls/7/reviews': 403 } });
 	assert.strictEqual(res.status, 502);
 	assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'error']);
-	assert.match(statuses.at(-1).description, /Unable to check approvals/);
-	assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/#status-help');
+	assert.match(statuses.at(-1).description, /GitHub 403 .*read PR reviews.*admin.*app access/);
+	assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/access');
 });
 
 test('a failure before pending still publishes an error when the status API works', async (t) => {
@@ -139,12 +141,23 @@ test('a failure before pending still publishes an error when the status API work
 	const { statuses, res } = await send(t, { errors: { '/repos/o/r/pulls': 500 } });
 	assert.strictEqual(res.status, 502);
 	assert.deepStrictEqual(statuses.map((s) => s.state), ['error']);
+	assert.match(statuses[0].description, /GitHub 500 .*list open pull requests.*Retry/);
+	assert.strictEqual(statuses[0].target_url, 'https://ownergate.terastar.net/status/retry');
 });
 
 test('a status API outage returns a failed delivery rather than claiming a result', async (t) => {
 	t.mock.method(console, 'error', () => {});
 	const { res } = await send(t, { errors: { '/repos/o/r/statuses/head': 503 } });
 	assert.strictEqual(res.status, 502);
+	assert.match(await res.text(), /GitHub 503 .*publish the commit status.*Ref [a-f0-9]{8}/);
+});
+
+test('installation token failures give the app owner a diagnostic even without status access', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const { statuses, res } = await send(t, { errors: { '/app/installations/9/access_tokens': 401 } });
+	assert.deepStrictEqual(statuses, []);
+	assert.strictEqual(res.status, 502);
+	assert.match(await res.text(), /GitHub 401 .*authenticate the app.*Ref [a-f0-9]{8}/);
 });
 
 test('publishes the strictest result of the PRs sharing a head', async (t) => {
@@ -354,6 +367,91 @@ test('a label API failure fails the delivery instead of silently skipping the ma
 	assert.strictEqual(statuses.at(-1).state, 'error');
 });
 
+test('a denied label write explains how to recover a change request without exposing GitHub data', async (t) => {
+	// ESPresense/ESPresense-companion#1943: the author owns every file and the label already exists.
+	const log = t.mock.method(console, 'error', () => {});
+	const comment = commandComment("/request-changes Don't we need to publish a map per floor?");
+	const options = {
+		pulls: [pull({ author: 'owner' })], comments: [comment],
+		errors: { '/repos/o/r/issues/7/labels': Response.json({
+			message: 'Resource not accessible by integration', details: 'sensitive response'
+		}, { status: 403, headers: { 'x-github-request-id': 'private-request-id' } }) }
+	};
+	const { statuses, res } = await send(t, { ...options, event: 'issue_comment', payload: commentPayload(comment) });
+	assert.strictEqual(res.status, 502);
+	assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'error']);
+	const { description, target_url } = statuses.at(-1);
+	assert.match(description, /GitHub 403 .*add ownergate.*manually.*Pull requests write access.*Ref [0-9a-f]{8}$/);
+	assert.ok(description.length <= 140);
+	assert.strictEqual(target_url, 'https://ownergate.terastar.net/status/label-access');
+	const diagnostic = await res.text();
+	assert.strictEqual(diagnostic, `${description}\n${target_url}`);
+	assert.doesNotMatch(diagnostic, /sensitive|private-request-id|repos\/|accessible by integration|map per floor/);
+	const [, ref, error] = log.mock.calls[0].arguments;
+	assert.ok(description.endsWith(ref));
+	assert.strictEqual(error.requestId, 'private-request-id');
+	assert.match(error.message, /Resource not accessible by integration/);
+
+	// The second write can fail independently after a maintainer adds the first label.
+	options.pulls[0].labels.push({ name: 'ownergate' });
+	const pending = await send(t, { ...options, payload: { ...payload(), action: 'labeled', label: { name: 'ownergate' } } });
+	assert.match(pending.statuses.at(-1).description, /GitHub 403 .*add needs-human.*manually/);
+
+	// The original command counts once both labels are present, even if writes still fail.
+	options.pulls[0].labels.push({ name: 'needs-human' });
+	const retry = await send(t, { ...options, payload: { ...payload(), action: 'labeled', label: { name: 'needs-human' } } });
+	assert.strictEqual(retry.res.status, 200);
+	assert.strictEqual(retry.statuses.at(-1).state, 'failure');
+	assert.strictEqual(retry.statuses.at(-1).description, "@owner requested changes: Don't we need to publish a map per floor?");
+});
+
+for (const [status, headers, message] of [
+	[403, { 'x-ratelimit-remaining': '0' }, 'Forbidden'],
+	[403, { 'retry-after': '60' }, 'Forbidden'],
+	[403, {}, 'You have exceeded a secondary rate limit.'],
+	[429, {}, 'Too many requests']
+]) {
+	test(`rate-limited label writes give retry advice (${status} ${Object.keys(headers)[0] ?? message})`, async (t) => {
+		t.mock.method(console, 'error', () => {});
+		const response = Response.json({ message }, { status, headers });
+		const { statuses } = await send(t, { codeowners: '#: require human\n* @owner', errors: { '/repos/o/r/issues/7/labels': response } });
+		const result = statuses.at(-1);
+		assert.strictEqual(result.state, 'error');
+		assert.strictEqual(result.target_url, 'https://ownergate.terastar.net/status/rate-limit');
+		assert.match(result.description, /Rate limit reached/);
+		assert.doesNotMatch(result.description, /access|manually/);
+	});
+}
+
+test('network errors identify the operation without exposing the exception', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const { statuses, res } = await send(t, { errors: { '/repos/o/r/issues/7/comments': new Error('private connection details') } });
+	assert.strictEqual(res.status, 502);
+	assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/retry');
+	assert.match(statuses.at(-1).description, /Connection error .*read PR comments/);
+	assert.doesNotMatch(await res.text(), /private connection details/);
+});
+
+test('repository label creation and PR label validation failures have distinct diagnostics', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const codeowners = '#: require human\n* @owner';
+	const create = await send(t, { codeowners, errors: { '/repos/o/r/labels/needs-human': 404, '/repos/o/r/labels': 403 } });
+	assert.match(create.statuses.at(-1).description, /GitHub 403 .*create needs-human/);
+	assert.strictEqual(create.statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/access');
+	const apply = await send(t, { codeowners, errors: { '/repos/o/r/issues/7/labels': 422 } });
+	assert.match(apply.statuses.at(-1).description, /GitHub 422 .*add ownergate/);
+	assert.strictEqual(apply.statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/evaluation');
+});
+
+test('unexpected exceptions get a safe reference instead of being misreported as a permissions issue', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const { statuses, res } = await send(t, { errors: { '/repos/o/r/pulls/7/reviews': new Response('private invalid JSON') } });
+	assert.strictEqual(res.status, 502);
+	assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/evaluation');
+	assert.match(statuses.at(-1).description, /Ownergate could not finish.*Ref [a-f0-9]{8}/);
+	assert.doesNotMatch(await res.text(), /private|invalid JSON|permissions/);
+});
+
 test('unrelated public comments and labels make no GitHub API calls', async (t) => {
 	const { calls } = fakeGitHub(t);
 	for (const [event, body] of [
@@ -489,6 +587,7 @@ test('a label removal failure publishes error and retries can complete approval'
 		errors: {'/repos/o/r/issues/7/labels/needs-human': 403}});
 	assert.strictEqual(failed.res.status, 502);
 	assert.strictEqual(failed.statuses.at(-1).state, 'error');
+	assert.match(failed.statuses.at(-1).description, /GitHub 403 .*remove needs-human/);
 	assert.ok(pr.labels.some((label) => label.name === 'needs-human'));
 	const retry = await send(t, {pulls: [pr], comments: [commandComment()]});
 	assert.strictEqual(retry.res.status, 200);

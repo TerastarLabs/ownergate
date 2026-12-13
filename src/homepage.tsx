@@ -63,6 +63,14 @@ pre{background:var(--ink);color:#ceefde;padding:24px;border-radius:14px;overflow
 main .split>*{min-width:0}aside{background:#e1f7da;color:var(--ink);padding:32px 0}
 aside li{margin:10px 0}aside h2{font-size:27px;margin-bottom:12px}
 footer{flex-wrap:wrap}
+.help{max-width:760px;padding:clamp(32px,6vw,72px) 0}
+.help h1{font-size:clamp(34px,5vw,52px);overflow-wrap:anywhere}
+.help h2{font-size:24px;margin-bottom:10px}
+.help p{font-size:17px}
+.help .summary{font-size:19px;margin-top:16px}
+.help section{padding:28px 0}
+.help .next{margin-top:32px;padding:24px;background:#e1f7da;border-radius:14px;border:0}
+.help .support{margin-top:24px;font-size:15px}
 @media(max-width:850px){.hero,.split,.steps{grid-template-columns:1fr;gap:36px}.hero,section,.split{padding:48px 0}.stage{max-width:520px;width:100%;margin:auto}.card{padding:20px}.row,.actions{gap:14px;flex-wrap:wrap}.actions{font-size:15px}.row a:first-child{display:none}.brand{font-size:20px}nav{padding:18px 0}pre{min-width:0;font-size:13px}.steps{margin-top:28px}.number{margin-bottom:10px}}
 `;
 
@@ -230,7 +238,7 @@ export function Homepage({ installed }: { installed: boolean }) {
 /infra/    @shop/platform`}</code>
               </pre>
             </section>
-            <section class="split" id="status-help">
+            <section class="split" id="human-review">
               <div>
                 <div class="kicker">Human review</div>
                 <h2>Working with an agent?</h2>
@@ -245,7 +253,29 @@ export function Homepage({ installed }: { installed: boolean }) {
                   Owners can approve their own PRs with <code>/approve</code> or <code>/approved</code>. Use{' '}
                   <code>/request-changes reason</code> to block. Ownergate keeps <code>ownergate</code> as the opt-in marker and uses <code>needs-human</code> only while approval is outstanding. Approval removes <code>needs-human</code>; withdrawing it restores the label. Approvals persist across pushes.
                 </p>
-                <a href="https://github.com/TerastarLabs/ownergate#troubleshooting">Status help ↗</a>
+                <a href="#status-help">Status help ↓</a>
+              </div>
+            </section>
+            <section id="status-help">
+              <div class="kicker">Code owner approval</div>
+              <h2>Understand your status</h2>
+              <div class="steps">
+                <div>
+                  <h3>Expected or pending</h3>
+                  <p>Check that Ownergate has repository access and the base branch has CODEOWNERS.
+                    If the check stalls, <a href="/status/retry">retry the check</a>.</p>
+                </div>
+                <div>
+                  <h3>Waiting for an owner</h3>
+                  <p>Ask the named owner to review the changes. An owner can comment <code>/approved</code> after
+                    review, including on their own PR.</p>
+                </div>
+                <div>
+                  <h3>Unable to check</h3>
+                  <p>If a review label is missing after a command,{' '}
+                    <a href="/status/label-access">check label permissions</a>. For other errors,{' '}
+                    <a href="/status/evaluation">see recovery steps</a>.</p>
+                </div>
               </div>
             </section>
           </main>
@@ -258,6 +288,89 @@ export function Homepage({ installed }: { installed: boolean }) {
               </a>
             </footer>
           </div>
+        </body>
+      </html>
+    </>
+  );
+}
+
+export const statusHelp = {
+  'label-access': {
+    title: 'GitHub denied label access',
+    summary: <>GitHub returned 403 when Ownergate tried to add a review label to the pull request. The approval check stopped before it could report a verdict.</>,
+    next: <>Ask a maintainer to add the label named in the status. A pending review needs both <code>ownergate</code> and <code>needs-human</code>. This triggers a new check using the existing comments and reviews. Leave your command in place.</>,
+    admin: <>The app owner should request read and write access to both Pull requests and Issues. An account or organization owner must then approve the update. Open <a href="https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps">installed GitHub Apps</a> and select Configure next to Ownergate.</>,
+    verify: 'Look for a new Code owner approval status. A valid change request from a code owner should now show the owner and their reason. The label alone never grants approval.'
+  },
+  access: {
+    title: 'Check GitHub App access',
+    summary: 'Ownergate could not access a resource needed for this check. The status names the operation and GitHub response code.',
+    next: 'Ask a repository administrator to verify that the app is installed for this repository and that the resource still exists. GitHub can also return 404 for resources the app cannot see.',
+    admin: 'Check pending permission updates in the installation settings. Ownergate reads contents, PRs, comments and organization members, writes commit statuses, and needs write access to manage labels.',
+    verify: 'After restoring access, trigger a new check with the next push or review. The app owner can also redeliver the failed webhook.'
+  },
+  'rate-limit': {
+    title: 'GitHub limited API requests',
+    summary: 'GitHub temporarily limited how often Ownergate can call its API. Repeating commands right away can prolong the limit.',
+    next: 'Wait for the limit to reset. Then a new push or review will trigger another check. Ownergate does not schedule retries.',
+    admin: 'The app owner can check the GitHub rate limit and retry timing, then redeliver the failed webhook once the limit clears.',
+    verify: 'Check the latest commit for a new Code owner approval result. If the limit returns, send the reference from the status to the app owner.'
+  },
+  retry: {
+    title: 'Retry the approval check',
+    summary: 'An interrupted connection or a temporary GitHub outage can prevent Ownergate from completing a check.',
+    next: <>Check <a href="https://www.githubstatus.com/">GitHub Status</a>. Once service recovers, a new push or review will trigger another check. You can also ask the app owner to retry the original delivery.</>,
+    admin: 'In the GitHub App settings, open Advanced, find the failed webhook under Recent Deliveries and select Redeliver. Ownergate does not schedule retries.',
+    verify: 'Look for a fresh Code owner approval status on the latest commit. If it stays pending, ask the app owner to check the delivery response and Worker logs.'
+  },
+  evaluation: {
+    title: 'Ownergate could not finish the check',
+    summary: 'Ownergate stopped before it could confirm whether the required owners approved the changes.',
+    next: 'Check the latest commit for a newer result. A push or review triggers another check. If the error repeats, report the reference from the status to the app owner.',
+    admin: 'Find the reference in the Worker logs and inspect the failed delivery in the GitHub App settings under Advanced. After correcting the problem, redeliver that webhook.',
+    verify: 'Confirm a new Code owner approval result appears. An evaluation error leaves the review decision unresolved.'
+  }
+};
+
+export function StatusPage({ help }: { help: (typeof statusHelp)[keyof typeof statusHelp] }) {
+  return (
+    <>
+      {raw('<!doctype html>')}
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>{help.title} · Ownergate</title>
+          <link rel="icon" type="image/svg+xml" href={icon} />
+          <style>{raw(css)}</style>
+        </head>
+        <body>
+          <header>
+            <nav class="wrap">
+              <a class="brand" href="/"><img src={icon} width="34" height="34" alt="" />Ownergate</a>
+              <a href="/#status-help">All statuses</a>
+            </nav>
+          </header>
+          <main class="wrap help">
+            <div class="kicker">Code owner approval</div>
+            <h1>{help.title}</h1>
+            <p class="summary">{help.summary}</p>
+            <section class="next">
+              <h2>What to do now</h2>
+              <p>{help.next}</p>
+            </section>
+            <section>
+              <h2>For administrators</h2>
+              <p>{help.admin}</p>
+              <a href="https://github.com/TerastarLabs/ownergate#troubleshooting">Troubleshooting guide ↗</a>
+            </section>
+            <section>
+              <h2>Verify the result</h2>
+              <p>{help.verify}</p>
+            </section>
+            <p class="support">Need help? Share the status text, its Ref code and the time with the app owner.
+              Keep private repository details out of public reports.</p>
+          </main>
         </body>
       </html>
     </>

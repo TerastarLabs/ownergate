@@ -126,7 +126,7 @@ Approvals apply to the PR and survive normal pushes, force pushes, and later fil
 
 Commands and native approvals for human-required paths must come from a GitHub `User` account; bot accounts cannot satisfy them. This is an explicit attestation, not proof that a person operated the account: an agent using your credentials can post the same command.
 
-**Instance setup:** enable the Issue comment event and Issues read/write permission so the app can read commands and manage labels. Ownergate creates the `ownergate` and `needs-human` labels automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
+**Instance setup:** enable the Issue comment event. Grant the app read and write access to **Issues** for repository labels and **Pull requests** for applying labels to PRs. Ownergate creates the `ownergate` and `needs-human` labels automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
 
 ## Host your own instance
 
@@ -135,7 +135,7 @@ The public hosted instance is at **https://ownergate.terastar.net/**, with its w
 1. [Register a GitHub App](https://github.com/settings/apps/new):
    - Homepage and optional post-install Setup URL: your Worker's root URL.
    - Webhook URL: your Worker's `/webhook` URL (use a placeholder until deployed), with a random webhook secret generated using `openssl rand -hex 32` and saved outside the repository.
-   - Repository permissions: **Commit statuses** read and write, **Pull requests** read, **Contents** read, **Issues** read and write (PR conversation comments and labels).
+   - Repository permissions: **Commit statuses**, **Pull requests** and **Issues** read and write, **Contents** read.
    - Organization permissions: **Members** read, to resolve teams.
    - Events: **Pull request**, **Pull request review**, and **Issue comment** (created, edited, and deleted comments). Pull request label events enable label opt-in.
    - Leave OAuth callback, installation user authorization, and device flow disabled.
@@ -172,7 +172,9 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 ## Troubleshooting
 
 - **No status:** confirm the app is installed for this repository and CODEOWNERS exists on the PR's base branch, then reopen the PR. Check the app's **Advanced** page for failed webhook deliveries.
-- **Pending or error:** the app publishes a pending status once it finds CODEOWNERS, then a verdict. Evaluation errors publish an error status when GitHub is reachable. The status's **Details** link explains retry steps. If a delivery never arrives, authentication fails, or the Worker stops before it can publish, GitHub may still show Expected or Pending; the maintainer must inspect and redeliver the failed webhook.
+- **GitHub 403 when adding a PR label** — A maintainer can add the label named in the status manually. A pending review needs both `ownergate` and `needs-human`. That triggers a new evaluation of existing commands and reviews. The app owner should check **Pull requests** and **Issues** read and write access under **Permissions & events**. The account or organization owner must also [review the installation](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps) and approve pending changes. A grant of Issues write access alone can still fail on PRs.
+- **Other errors** — Read the operation and GitHub response code on the status. **Details** opens recovery steps for that error. If the status reports a rate limit, wait for it to reset before retrying. A push or review triggers a new evaluation. For support, share the time and `Ref` code with the app owner, who can search the Worker logs for that reference. Keep private repository data out of public reports.
+- **Expected or pending** — When authentication or status publication fails, GitHub may have no new status. The app owner can inspect the webhook response under **Advanced → Recent Deliveries** for the diagnostic and reference, then redeliver after fixing the problem.
 - **Status passes but merging is blocked:** inspect the ruleset's selected source and any independent review or CI requirements.
 - **Delivery failed:** fix the deployment, credentials, or API limit issue, then redeliver from **Advanced**. There is no automatic scheduled retry.
 - **Newly installed app, existing PR:** installation alone does not evaluate old PRs; close and reopen them.
@@ -186,4 +188,4 @@ npm test
 npx wrangler@4 deploy --dry-run
 ```
 
-`src/index.tsx` routes the landing page and signed webhook deliveries; `src/homepage.tsx` is the product page, including the post-install checklist after GitHub's install redirect; `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub; passing tests do not replace live verification of review, team, and trusted-bot behavior.
+`src/index.tsx` routes the product page, status help and signed webhooks. `src/homepage.tsx` renders the pages. `src/status.js` maps failures to public diagnostics without exposing request paths, response bodies or exception text. `src/codeowners.js`, `src/decide.js`, and `src/evaluate.js` implement ownership and review evaluation. Tests fake GitHub. Verify review, team and trusted-bot behavior on real PRs too.

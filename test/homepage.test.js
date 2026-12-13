@@ -33,3 +33,33 @@ test('a non-numeric installation id does not show the checklist', async () => {
 	const html = await (await get('?setup_action=install&installation_id=4821abc')).text();
 	assert.doesNotMatch(html, /Finish setting up your repositories/);
 });
+
+test('existing status links reach troubleshooting, including the manual label workaround', async () => {
+	const html = await (await get()).text();
+	const help = html.match(/<section id="status-help">([\s\S]*?)<\/section>/)?.[1];
+	assert.match(help, /Expected or pending/);
+	assert.match(help, /Waiting for an owner/);
+	assert.match(help, /Unable to check/);
+	assert.match(help, /href="\/status\/label-access"/);
+});
+
+test('Details pages explain the specific recovery steps without reflecting input', async () => {
+	for (const [topic, action] of [
+		['label-access', /403.*add the label named in the status.*ownergate.*needs-human.*existing comments.*Pull requests and Issues.*approve/i],
+		['access', /administrator.*repository.*permission updates/i],
+		['rate-limit', /wait for the limit to reset/i],
+		['retry', /githubstatus\.com.*Redeliver/],
+		['evaluation', /reference.*Worker logs/]
+	]) {
+		const res = await get(`status/${topic}?error=do-not-render`);
+		assert.strictEqual(res.status, 200);
+		assert.match(res.headers.get('content-security-policy'), /default-src 'none'/);
+		const html = await res.text();
+		assert.match(html, action);
+		assert.match(html, /Verify the result/);
+		assert.doesNotMatch(html, /do-not-render|<script/);
+	}
+	for (const topic of ['unknown', 'constructor', '__proto__']) {
+		assert.strictEqual((await get(`status/${topic}`)).status, 404);
+	}
+});
