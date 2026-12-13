@@ -82,20 +82,26 @@ Human review is opt-in. Rules without it keep the automatic owning-author approv
 - **Automatically when a file matches** — add `#: require human` immediately before a CODEOWNERS rule on the base branch. A matching changed path (including either side of a rename) adds `ownergate` to the PR. That opt-in stays even if a later push reverts the file.
 - **Manually for a PR** — apply `ownergate`, or have the author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Applying the older `needs-human` label still opts in and adds `ownergate` automatically. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
 
-The two labels have separate meanings.
+On an opted-in PR, the labels show whose turn it is.
 
 | Label | Meaning | After approval |
 |---|---|---|
 | `ownergate` | This PR is opted into explicit human review. | Kept |
-| `needs-human` | Human approval is currently outstanding. | Removed |
+| `needs-human` | An owner needs to review the PR. | Removed |
+| `needs-changes` | A code owner requested changes. The author needs to respond. | Removed |
 
-Ownergate adds `needs-human` while the opted-in PR is waiting for approval or has changes requested, and removes it once all review requirements pass. Revoking an approval or requesting changes restores it. Ordinary pushes preserve existing approvals and do not restore the label when those approvals still satisfy the requirements. Approval counts and team requirements still apply.
+An active change request takes priority over missing approvals. A blocking
+`/request-changes reason` or native GitHub change request replaces `needs-human`
+with `needs-changes`. Pushing a fix preserves that verdict. Once all change
+requests are withdrawn, dismissed or superseded by their owners, `needs-human`
+returns if reviews are still missing. When all requirements pass, only the
+`ownergate` marker remains among these three labels.
 
 This keeps Labelgate's `needs-*` convention intact. Require both apps' statuses so human approval and other unfinished work are enforced independently. No Labelgate exception is needed.
 
 Existing PRs carrying only `needs-human` gain `ownergate` before that old marker can be cleared. Labels are reconciled on the next relevant webhook, with no scheduled sweep. Existing repository label colors and descriptions are preserved.
 
-To opt out manually, remove both labels together and remove any opt-in commands. A currently matching human-review file rule will enable it again on the next evaluation. Removing only `needs-human` while `ownergate` remains does not disable the requirement.
+To opt out manually, remove the `ownergate` marker and any pending review label together and remove any opt-in commands. A currently matching human-review file rule will enable it again on the next evaluation. Removing only the pending label while `ownergate` remains does not disable the requirement.
 
 ```text
 #: require human
@@ -126,7 +132,7 @@ Approvals apply to the PR and survive normal pushes, force pushes, and later fil
 
 Commands and native approvals for human-required paths must come from a GitHub `User` account; bot accounts cannot satisfy them. This is an explicit attestation, not proof that a person operated the account: an agent using your credentials can post the same command.
 
-**Instance setup:** enable the Issue comment event. Grant the app read and write access to **Issues** for repository labels and **Pull requests** for applying labels to PRs. Ownergate creates the `ownergate` and `needs-human` labels automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
+**Instance setup:** enable the Issue comment event. Grant the app read and write access to **Issues** for repository labels and **Pull requests** for applying labels to PRs. Ownergate creates the `ownergate`, `needs-human` and `needs-changes` labels automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
 
 ## Host your own instance
 
@@ -172,7 +178,7 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 ## Troubleshooting
 
 - **No status:** confirm the app is installed for this repository and CODEOWNERS exists on the PR's base branch, then reopen the PR. Check the app's **Advanced** page for failed webhook deliveries.
-- **GitHub 403 when adding a PR label** — A maintainer can add the label named in the status manually. A pending review needs both `ownergate` and `needs-human`. That triggers a new evaluation of existing commands and reviews. The app owner should check **Pull requests** and **Issues** read and write access under **Permissions & events**. The account or organization owner must also [review the installation](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps) and approve pending changes. A grant of Issues write access alone can still fail on PRs.
+- **GitHub 403 when adding a PR label** — A maintainer can add the label named in the status manually. This triggers a new evaluation of existing commands and reviews. Keep `ownergate` and use `needs-human` for pending approval or `needs-changes` for requested edits. The app owner should check **Pull requests** and **Issues** read and write access under **Permissions & events**. The account or organization owner must also [review the installation](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps) and approve pending changes. A grant of Issues write access alone can still fail on PRs.
 - **Other errors** — Read the operation and GitHub response code on the status. **Details** opens recovery steps for that error. If the status reports a rate limit, wait for it to reset before retrying. A push or review triggers a new evaluation. For support, share the time and `Ref` code with the app owner, who can search the Worker logs for that reference. Keep private repository data out of public reports.
 - **Expected or pending** — When authentication or status publication fails, GitHub may have no new status. The app owner can inspect the webhook response under **Advanced → Recent Deliveries** for the diagnostic and reference, then redeliver after fixing the problem.
 - **Status passes but merging is blocked:** inspect the ruleset's selected source and any independent review or CI requirements.

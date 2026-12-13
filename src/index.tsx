@@ -22,7 +22,7 @@ function relevant(event, payload) {
 		return command(payload.comment?.body) || command(payload.changes?.body?.from);
 	}
 	if (event === 'pull_request' && ['labeled', 'unlabeled'].includes(payload.action)) {
-		return ['ownergate', 'needs-human'].includes(payload.label?.name.toLowerCase());
+		return ['ownergate', 'needs-human', 'needs-changes'].includes(payload.label?.name.toLowerCase());
 	}
 	// Of the edits to a PR, only retargeting matters
 	if (event === 'pull_request' && payload.action === 'edited') return Boolean(payload.changes?.base);

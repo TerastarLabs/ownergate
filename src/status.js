@@ -5,7 +5,8 @@ import { GitHubError } from './github.js';
 const applyLabel = /\/issues\/\d+\/labels$/;
 const operations = [
 	[/^\/issues\/\d+\/labels\/needs-human$/i, 'remove needs-human'],
-	[/^\/labels\/(ownergate|needs-human)$/, 'look up a review label'],
+	[/^\/issues\/\d+\/labels\/needs-changes$/i, 'remove needs-changes'],
+	[/^\/labels\/(ownergate|needs-human|needs-changes)$/, 'look up a review label'],
 	[/\/reviews$/, 'read PR reviews'],
 	[/\/comments$/, 'read PR comments'],
 	[/\/files$/, 'list changed files'],
@@ -30,7 +31,7 @@ export function errorStatus(error, ref) {
 	}
 	const { status, path, rateLimited } = error;
 	// Only publish known review label names, never arbitrary request data.
-	const label = ['ownergate', 'needs-human'].includes(error.label) ? error.label : 'a review label';
+	const label = ['ownergate', 'needs-human', 'needs-changes'].includes(error.label) ? error.label : 'a review label';
 	const operation = applyLabel.test(path) ? `add ${label}` : path === '/labels' ? `create ${label}` :
 		operations.find(([pattern]) => pattern.test(path))?.[1] ?? 'check approvals';
 	const failure = `${status ? 'GitHub ' + status : 'Connection error'} · Could not ${operation}.`;
