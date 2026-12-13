@@ -58,6 +58,13 @@ function fakeGitHub(t, { reviews = [[]], pulls = [pull()], codeowners = '* @owne
 			}
 			return Response.json(pr.labels);
 		}
+
+		if (/\/issues\/\d+\/labels\//.test(path) && init.method === 'DELETE') {
+			const pr = pulls.find((p) => p.number === Number(path.split('/')[5]));
+			const name = decodeURIComponent(path.split('/').at(-1));
+			pr.labels = pr.labels.filter((label) => label.name.toLowerCase() !== name.toLowerCase());
+			return Response.json(pr.labels);
+		}
 		if (path === '/repos/o/r/pulls') return Response.json(pulls);
 		if (path === '/repos/o/r/issues/7/comments') return Response.json(comments);
 		if (path.startsWith('/repos/o/r/issues/comments/')) {
@@ -306,7 +313,7 @@ test('native human approval satisfies a human rule', async (t) => {
 test('a matched file rule adds needs-human once and preserves existing labels', async (t) => {
 	const { calls } = await send(t, { codeowners: '#: require human\n/a.js @owner', pulls: [pull({ labels: ['bug'] })] });
 	const writes = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues/7/labels'));
-	assert.deepStrictEqual(writes.map((c) => c.body), [{ labels: ['needs-human'] }]);
+	assert.deepStrictEqual(writes.map((c) => c.body), [{ labels: ['ownergate'] }, { labels: ['needs-human'] }]);
 });
 
 test('last matching CODEOWNERS rule determines whether to auto-label', async (t) => {
@@ -326,7 +333,8 @@ test('the label keeps human review enabled after the triggering file is reverted
 	assert.strictEqual(pending.statuses.at(-1).state, 'failure');
 	const approved = await send(t, { ...options, comments: [commandComment()] });
 	assert.strictEqual(approved.statuses.at(-1).state, 'success');
-	assert.ok(approved.calls.every((c) => c.method !== 'DELETE'));
+	assert.ok(approved.calls.some((c) => c.method === 'DELETE' && c.path.endsWith('/labels/needs-human')));
+	assert.ok(options.pulls[0].labels.some((label) => label.name === 'ownergate'));
 });
 
 test('a label API failure fails the delivery instead of silently skipping the marker', async (t) => {
@@ -398,4 +406,114 @@ test('attribution works in conversation commands without relaxing actor restrict
 		const { statuses } = await send(t, { pulls: [pull({ author: 'owner', labels })], reviews: [[review]] });
 		assert.strictEqual(statuses.at(-1).state, state);
 	}
+});
+
+test('ownergate persists through approval, pushes, revoked approval, and changes requested', async (t) => {
+	const pr = pull({author: 'owner', labels: ['ownergate', 'bug', 'alpha']});
+	const has = (name) => pr.labels.some((label) => label.name === name);
+	const pending = await send(t, {pulls: [pr]});
+	assert.strictEqual(pending.statuses.at(-1).state, 'failure');
+	assert.ok(has('needs-human'));
+
+	const approved = commandComment();
+	const done = await send(t, {pulls: [pr], comments: [approved]});
+	assert.strictEqual(done.statuses.at(-1).state, 'success');
+	assert.ok(!has('needs-human'));
+	assert.ok(has('ownergate') && has('bug') && has('alpha'));
+
+	const pushed = await send(t, {pulls: [pr], comments: [approved], payload: {...payload(), action: 'synchronize'}});
+	assert.strictEqual(pushed.statuses.at(-1).state, 'success');
+	assert.ok(!has('needs-human'));
+
+	const revoked = await send(t, {pulls: [pr], comments: []});
+	assert.strictEqual(revoked.statuses.at(-1).state, 'failure');
+	assert.ok(has('needs-human'));
+
+	const changes = commandComment('/request-changes Fix tests', {id: 2, updated_at: '2026-12-10T11:00:00Z'});
+	const veto = await send(t, {pulls: [pr], comments: [approved, changes]});
+	assert.strictEqual(veto.statuses.at(-1).state, 'failure');
+	assert.ok(has('ownergate') && has('needs-human'));
+});
+
+test('a legacy needs-human marker is migrated before approval clears it', async (t) => {
+	const pr = pull({author: 'owner', labels: ['NEEDS-HUMAN', 'bug']});
+	const {calls, statuses} = await send(t, {pulls: [pr], comments: [commandComment()]});
+	assert.strictEqual(statuses.at(-1).state, 'success');
+	assert.deepStrictEqual(pr.labels.map((label) => label.name), ['bug', 'ownergate']);
+	const optIn = calls.findIndex((c) => c.method === 'POST' && c.path.endsWith('/issues/7/labels'));
+	const clear = calls.findIndex((c) => c.method === 'DELETE');
+	assert.ok(optIn >= 0 && clear > optIn);
+	assert.ok(calls[clear].path.endsWith('/labels/NEEDS-HUMAN'));
+});
+
+test('native approval clears needs-human and dismissal restores it', async (t) => {
+	const pr = pull({author: 'owner', labels: ['ownergate', 'needs-human']});
+	const reviews = approval('head').map((r) => ({...r, user: {...r.user, type: 'User'}}));
+	const approved = await send(t, {pulls: [pr], reviews: [reviews]});
+	assert.strictEqual(approved.statuses.at(-1).state, 'success');
+	assert.ok(!pr.labels.some((label) => label.name === 'needs-human'));
+	const dismissed = await send(t, {pulls: [pr], reviews: [reviews.map((r) => ({...r, state: 'DISMISSED'}))],
+		event: 'pull_request_review', payload: {...payload(), action: 'dismissed'}});
+	assert.strictEqual(dismissed.statuses.at(-1).state, 'failure');
+	assert.ok(pr.labels.some((label) => label.name === 'needs-human'));
+});
+
+test('ownergate label events evaluate opt-in and removing needs-human does not disable it', async (t) => {
+	for (const label of ['ownergate', 'needs-human']) {
+		const pr = pull({author: 'owner', labels: ['ownergate']});
+		const {res, statuses} = await send(t, {pulls: [pr],
+			payload: {...payload(), action: label === 'ownergate' ? 'labeled' : 'unlabeled', label: {name: label}}});
+		assert.strictEqual(res.status, 200);
+		assert.strictEqual(statuses.at(-1).state, 'failure');
+		assert.ok(pr.labels.some((label) => label.name === 'needs-human'));
+	}
+	const pr = pull({author: 'owner'});
+	const disabled = await send(t, {pulls: [pr], payload: {...payload(), action: 'unlabeled', label: {name: 'ownergate'}}});
+	assert.strictEqual(disabled.statuses.at(-1).state, 'success');
+});
+
+test('a label removal failure publishes error and retries can complete approval', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const pr = pull({author: 'owner', labels: ['ownergate', 'needs-human']});
+	const failed = await send(t, {pulls: [pr], comments: [commandComment()],
+		errors: {'/repos/o/r/issues/7/labels/needs-human': 403}});
+	assert.strictEqual(failed.res.status, 502);
+	assert.strictEqual(failed.statuses.at(-1).state, 'error');
+	assert.ok(pr.labels.some((label) => label.name === 'needs-human'));
+	const retry = await send(t, {pulls: [pr], comments: [commandComment()]});
+	assert.strictEqual(retry.res.status, 200);
+	assert.strictEqual(retry.statuses.at(-1).state, 'success');
+	assert.deepStrictEqual(pr.labels.map((label) => label.name), ['ownergate']);
+});
+
+test('a review arriving during evaluation leaves labels aligned with the final verdict', async (t) => {
+	const pr = pull({author: 'owner', labels: ['ownergate']});
+	const reviews = approval('head').map((r) => ({...r, user: {...r.user, type: 'User'}}));
+	const {statuses} = await send(t, {pulls: [pr], reviews: [[], reviews]});
+	assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'failure', 'success']);
+	assert.deepStrictEqual(pr.labels.map((label) => label.name), ['ownergate']);
+});
+
+test('needs-human clears only after every required approval is present', async (t) => {
+	const pr = pull({author: 'owner', labels: ['ownergate']});
+	const codeowners = '#: require 2\n* @owner @reviewer';
+	const first = commandComment();
+	const waiting = await send(t, {pulls: [pr], codeowners, comments: [first]});
+	assert.strictEqual(waiting.statuses.at(-1).state, 'failure');
+	assert.ok(pr.labels.some((label) => label.name === 'needs-human'));
+	const second = commandComment('/approved', {id: 2, login: 'reviewer'});
+	const complete = await send(t, {pulls: [pr], codeowners, comments: [first, second]});
+	assert.strictEqual(complete.statuses.at(-1).state, 'success');
+	assert.deepStrictEqual(pr.labels.map((label) => label.name), ['ownergate']);
+});
+
+test('failed migration never clears the legacy review marker', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const pr = pull({author: 'owner', labels: ['needs-human']});
+	const {calls, res, statuses} = await send(t, {pulls: [pr], comments: [commandComment()],
+		errors: {'/repos/o/r/issues/7/labels': 403}});
+	assert.strictEqual(res.status, 502);
+	assert.strictEqual(statuses.at(-1).state, 'error');
+	assert.ok(calls.every((c) => c.method !== 'DELETE'));
+	assert.deepStrictEqual(pr.labels.map((label) => label.name), ['needs-human']);
 });

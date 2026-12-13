@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewCommand, labelNeedsHuman } from '../src/human-review.js';
+import { reviewCommand, labelOwnergate, syncNeedsHuman } from '../src/human-review.js';
 
 test('commands must occupy the leading paragraph; changes requested needs a reason', () => {
 	assert.deepEqual(reviewCommand(' /approved\n'), { state: 'APPROVED' });
@@ -22,14 +22,24 @@ test('commands allow blank-line-separated integration attribution', () => {
 
 test('first use provisions the repository label without configuration', async () => {
 	const calls = [];
-	await labelNeedsHuman(async (method, path, body) => {
+	await labelOwnergate(async (method, path, body) => {
 		calls.push({ method, path, body });
 		if (method === 'GET') throw Object.assign(new Error('Not found'), { status: 404 });
 	}, 'someone/their-repo', { number: 12, labels: [] });
 	assert.deepEqual(calls.map((c) => [c.method, c.path]), [
-		['GET', '/repos/someone/their-repo/labels/needs-human'],
+		['GET', '/repos/someone/their-repo/labels/ownergate'],
 		['POST', '/repos/someone/their-repo/labels'],
 		['POST', '/repos/someone/their-repo/issues/12/labels']
 	]);
-	assert.deepEqual(calls.at(-1).body, { labels: ['needs-human'] });
+	assert.deepEqual(calls.at(-1).body, { labels: ['ownergate'] });
+});
+
+test('an already removed needs-human label is harmless on repeated approval deliveries', async () => {
+	await syncNeedsHuman(async () => { throw Object.assign(new Error('gone'), {status: 404}); },
+		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, false);
+});
+
+test('approval removal errors propagate so the webhook can be retried', async () => {
+	await assert.rejects(() => syncNeedsHuman(async () => { throw Object.assign(new Error('denied'), {status: 403}); },
+		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, false), /denied/);
 });
