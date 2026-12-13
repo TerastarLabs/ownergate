@@ -16,7 +16,7 @@ When an agent works as you, its PRs arrive under your name. GitHub won't let you
 
 To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
 
-To require an explicit human review while keeping the agent on your account, opt a PR in with `/needs-human` or a `needs-human` label, or add `#: require human` before a CODEOWNERS rule. You can then comment `/approved` on your own PR. See [Human review](#human-review).
+To require an explicit human review while keeping the agent on your account, opt a PR in with an `ownergate` label or `/needs-human`, or add `#: require human` before a CODEOWNERS rule. You can then comment `/approved` on your own PR. See [Human review](#human-review).
 
 For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
 
@@ -70,7 +70,7 @@ package-lock.json  @DTTerastar
 |---|---|
 | `#: require N` | N different owners must approve. An owning author counts as one. |
 | `#: require each` | Every listed owner needs an approval: one person from each team. |
-| `#: require human` | When a changed path matches, add the persistent `needs-human` PR label and require explicit human approval. |
+| `#: require human` | When a changed path matches, add the persistent `ownergate` PR label and require explicit human approval. |
 | `#: trust @login …` | PRs by these authors need no approval for these files, **only if every commit is signature-verified, authored by them, and committed by them or by GitHub**. Never applies to CODEOWNERS itself. |
 
 A misspelled or misplaced directive fails the check and names the line. The file is read from the base branch, so fixing a broken one takes an admin bypass.
@@ -79,10 +79,23 @@ A misspelled or misplaced directive fails the check and names the line. The file
 
 Human review is opt-in. Rules without it keep the automatic owning-author approval described above. Turn it on in either place:
 
-- **Automatically when a file matches:** add `#: require human` immediately before a CODEOWNERS rule on the base branch. As soon as Ownergate sees a matching changed path (including either side of a rename), it adds `needs-human` to the PR. The label stays even if a later push reverts that file.
-- **Manually for a PR:** apply `needs-human`, or have the PR author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Ownergate also adds the label for these comment commands. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
+- **Automatically when a file matches** — add `#: require human` immediately before a CODEOWNERS rule on the base branch. A matching changed path (including either side of a rename) adds `ownergate` to the PR. That opt-in stays even if a later push reverts the file.
+- **Manually for a PR** — apply `ownergate`, or have the author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Applying the older `needs-human` label still opts in and adds `ownergate` automatically. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
 
-The label means the PR requires human review. It remains after approval; the commit status reports the verdict. Ownergate never clears the label or resets an approval on a push. To opt out manually, remove the label and any `/needs-human` comments; a currently matching file rule will add the label again on the next evaluation. Approval counts and team requirements still apply.
+The two labels have separate meanings.
+
+| Label | Meaning | After approval |
+|---|---|---|
+| `ownergate` | This PR is opted into explicit human review. | Kept |
+| `needs-human` | Human approval is currently outstanding. | Removed |
+
+Ownergate adds `needs-human` while the opted-in PR is waiting for approval or has changes requested, and removes it once all review requirements pass. Revoking an approval or requesting changes restores it. Ordinary pushes preserve existing approvals and do not restore the label when those approvals still satisfy the requirements. Approval counts and team requirements still apply.
+
+This keeps Labelgate's `needs-*` convention intact. Require both apps' statuses so human approval and other unfinished work are enforced independently. No Labelgate exception is needed.
+
+Existing PRs carrying only `needs-human` gain `ownergate` before that old marker can be cleared. Labels are reconciled on the next relevant webhook, with no scheduled sweep. Existing repository label colors and descriptions are preserved.
+
+To opt out manually, remove both labels together and remove any opt-in commands. A currently matching human-review file rule will enable it again on the next evaluation. Removing only `needs-human` while `ownergate` remains does not disable the requirement.
 
 ```text
 #: require human
@@ -109,7 +122,7 @@ Approvals apply to the PR and survive normal pushes, force pushes, and later fil
 
 Commands and native approvals for human-required paths must come from a GitHub `User` account; bot accounts cannot satisfy them. This is an explicit attestation, not proof that a person operated the account: an agent using your credentials can post the same command.
 
-**Instance setup:** enable the Issue comment event and Issues read/write permission so the app can read commands and manage labels. Ownergate creates the `needs-human` label automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
+**Instance setup:** enable the Issue comment event and Issues read/write permission so the app can read commands and manage labels. Ownergate creates the `ownergate` and `needs-human` labels automatically in each repository on first use and preserves other labels. Existing app installations must accept the permission update. No database, migration, per-repository workflow, or repository secret is needed.
 
 ## Host your own instance
 

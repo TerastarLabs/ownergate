@@ -21,7 +21,7 @@ export function commentReviews(comments) {
 
 /** Authors and repository writers can opt a PR in. File rules are handled by the caller. */
 export async function needsHuman(request, repo, pr, comments) {
-	if (pr.labels?.some((label) => label.name.toLowerCase() === 'needs-human')) return true;
+	if (pr.labels?.some((label) => ['ownergate', 'needs-human'].includes(label.name.toLowerCase()))) return true;
 	const checked = new Set();
 	for (const comment of comments) {
 		const activate = ['NEEDS_HUMAN', 'CHANGES_REQUESTED'].includes(reviewCommand(comment.body)?.state);
@@ -39,19 +39,35 @@ export async function needsHuman(request, repo, pr, comments) {
 	return false;
 }
 
-/** Provision the label for new installations, then add without replacing other labels. */
-export async function labelNeedsHuman(request, repo, pr) {
-	if (pr.labels?.some((label) => label.name.toLowerCase() === 'needs-human')) return;
-	const labelPath = `/repos/${repo}/labels/needs-human`;
+/** Provision and add one label without replacing unrelated labels. */
+async function addLabel(request, repo, pr, name, color, description) {
+	if (pr.labels?.some((label) => label.name.toLowerCase() === name)) return;
+	const labelPath = `/repos/${repo}/labels/${name}`;
 	await request('GET', labelPath).catch(async (e) => {
 		if (e.status !== 404) throw e;
-		await request('POST', `/repos/${repo}/labels`, {
-			name: 'needs-human', color: 'fbca04', description: 'Explicit human review is required'
-		}).catch(async (createError) => {
+		await request('POST', `/repos/${repo}/labels`, { name, color, description }).catch(async (createError) => {
 			if (createError.status !== 422) throw createError;
-			// Another delivery may have just created it. Verify that it exists before proceeding.
+			// A concurrent delivery may have created it.
 			await request('GET', labelPath);
 		});
 	});
-	await request('POST', `/repos/${repo}/issues/${pr.number}/labels`, { labels: ['needs-human'] });
+	await request('POST', `/repos/${repo}/issues/${pr.number}/labels`, { labels: [name] });
+}
+
+/** Persist opt-in before clearing a legacy needs-human marker. */
+export async function labelOwnergate(request, repo, pr) {
+	await addLabel(request, repo, pr, 'ownergate', '99caff', 'Ownergate requires explicit human review for this PR');
+}
+
+/** needs-human describes outstanding work, while ownergate preserves the requirement. */
+export async function syncNeedsHuman(request, repo, pr, pending) {
+	if (pending) {
+		await addLabel(request, repo, pr, 'needs-human', 'fbca04', 'Waiting for explicit human approval');
+	} else {
+		const current = pr.labels?.find((label) => label.name.toLowerCase() === 'needs-human');
+		if (!current) return;
+		await request('DELETE', `/repos/${repo}/issues/${pr.number}/labels/${encodeURIComponent(current.name)}`).catch((e) => {
+			if (e.status !== 404) throw e;
+		});
+	}
 }

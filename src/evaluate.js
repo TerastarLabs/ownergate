@@ -3,7 +3,7 @@
 
 import { CODEOWNERS_PATHS, CodeownersError, parseCodeowners } from './codeowners.js';
 import { decide, latestVerdicts, requirements } from './decide.js';
-import { commentReviews, needsHuman, labelNeedsHuman } from './human-review.js';
+import { commentReviews, needsHuman, labelOwnergate, syncNeedsHuman } from './human-review.js';
 
 export function publishStatus(request, repo, sha, context, result) {
 	return request('POST', `/repos/${repo}/statuses/${sha}`, {
@@ -101,7 +101,7 @@ async function judge(request, repo, read, number, onStart) {
 	const paths = [...files.map((f) => f.filename), ...renames.keys()];
 	const matchedHumanRule = requirements(rules, paths).some((n) => n.human);
 	const humanReview = matchedHumanRule || await needsHuman(request, repo, pr, commandSources);
-	if (humanReview) await labelNeedsHuman(request, repo, pr);
+	if (humanReview) await labelOwnergate(request, repo, pr);
 	const needs = requirements(rules, paths, humanReview);
 
 	const teams = new Map();
@@ -115,7 +115,9 @@ async function judge(request, repo, read, number, onStart) {
 	]);
 	const trusted = async (logins) =>
 		logins.includes(pr.user.login.toLowerCase()) && ownCommits(await read.commits(number), pr.commits, pr.user.login);
-	return decide({ author: pr.user.login, needs, teams, verdicts, trusted });
+	const result = await decide({ author: pr.user.login, needs, teams, verdicts, trusted });
+	if (humanReview) await syncNeedsHuman(request, repo, pr, result.state !== 'success');
+	return result;
 }
 
 /**

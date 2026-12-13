@@ -239,11 +239,11 @@ export function Homepage({ installed }: { installed: boolean }) {
                 <p>
                   When an agent opens a PR under your name, files you own count as approved by default. To ask
                   for an explicit review, comment <code>/needs-human</code> or add the{' '}
-                  <code>needs-human</code> label.
+                  <code>ownergate</code> label.
                 </p>
                 <p>
                   Owners can comment <code>/approved</code> on their own PRs or{' '}
-                  <code>/request-changes reason</code> to block. Approvals persist across pushes.
+                  <code>/request-changes reason</code> to block. Ownergate keeps <code>ownergate</code> as the opt-in marker and uses <code>needs-human</code> only while approval is outstanding. Approval removes <code>needs-human</code>; withdrawing it restores the label. Approvals persist across pushes.
                 </p>
                 <a href="https://github.com/TerastarLabs/ownergate#troubleshooting">Status help ↗</a>
               </div>
