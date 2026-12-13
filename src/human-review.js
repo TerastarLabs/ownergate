@@ -5,7 +5,7 @@ export function reviewCommand(body) {
 	// Require a leading command paragraph, so quoted or embedded examples don't execute.
 	const text = (body ?? '').trim().split(/\r?\n[ \t]*\r?\n/, 1)[0];
 	if (text === '/needs-human') return { state: 'NEEDS_HUMAN' };
-	if (text === '/approved') return { state: 'APPROVED' };
+	if (text === '/approve' || text === '/approved') return { state: 'APPROVED' };
 	const changes = /^\/request-changes[ \t]+(\S[\s\S]*)$/.exec(text);
 	return changes ? { state: 'CHANGES_REQUESTED', reason: changes[1] } : null;
 }

@@ -242,7 +242,7 @@ export function Homepage({ installed }: { installed: boolean }) {
                   <code>ownergate</code> label.
                 </p>
                 <p>
-                  Owners can comment <code>/approved</code> on their own PRs or{' '}
+                  Owners can approve their own PRs with <code>/approve</code> or <code>/approved</code>. Use{' '}
                   <code>/request-changes reason</code> to block. Ownergate keeps <code>ownergate</code> as the opt-in marker and uses <code>needs-human</code> only while approval is outstanding. Approval removes <code>needs-human</code>; withdrawing it restores the label. Approvals persist across pushes.
                 </p>
                 <a href="https://github.com/TerastarLabs/ownergate#troubleshooting">Status help ↗</a>

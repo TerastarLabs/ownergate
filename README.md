@@ -16,7 +16,7 @@ When an agent works as you, its PRs arrive under your name. GitHub won't let you
 
 To gate the agent instead, give it its own GitHub account. Its PRs then wait for an owner like anyone else's, and `#: trust @your-bot[bot]` lets a specific bot through on chosen files only when every commit is signature-verified, authored by the bot, and committed by it or GitHub (see [Extensions](#extensions)).
 
-To require an explicit human review while keeping the agent on your account, opt a PR in with an `ownergate` label or `/needs-human`, or add `#: require human` before a CODEOWNERS rule. You can then comment `/approved` on your own PR. See [Human review](#human-review).
+To require an explicit human review while keeping the agent on your account, opt a PR in with an `ownergate` label or `/needs-human`, or add `#: require human` before a CODEOWNERS rule. You can then comment `/approve` or `/approved` on your own PR. See [Human review](#human-review).
 
 For agent instruction and spec files, pair it with [Linegate](https://linegate.terastar.net/), which keeps them on a line budget.
 
@@ -106,7 +106,11 @@ To opt out manually, remove both labels together and remove any opt-in commands.
 /infra/ @org/platform @org/security
 ```
 
-Owners use PR **conversation comments** or submit a **Comment review** starting with one of:
+Owners use PR **conversation comments** or submit a **Comment review** starting with one of these commands. Both approval spellings have the same effect.
+
+```text
+/approve
+```
 
 ```text
 /approved
