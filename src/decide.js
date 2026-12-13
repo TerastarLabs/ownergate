@@ -43,7 +43,11 @@ export async function decide({ author, needs, teams, verdicts, trusted }) {
 	const allOwners = new Set(needs.flatMap((n) => n.owners.flatMap(people)));
 	// An explicit veto always overrides automatic owning-author approval.
 	const blocker = [...allOwners].find((o) => verdicts.get(o)?.state === 'CHANGES_REQUESTED');
-	if (blocker) return result('failure', `@${blocker} requested changes${verdicts.get(blocker).reason ? `: ${verdicts.get(blocker).reason}` : ''}`);
+	if (blocker) {
+		const { reason } = verdicts.get(blocker);
+		const failure = result('failure', `@${blocker} requested changes${reason ? `: ${reason}` : ''}`);
+		return { ...failure, changesRequested: true };
+	}
 
 	const approvers = new Set();
 	const missing = [];

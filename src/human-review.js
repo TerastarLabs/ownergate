@@ -59,14 +59,18 @@ export async function labelOwnergate(request, repo, pr) {
 	await addLabel(request, repo, pr, 'ownergate', '99caff', 'Ownergate requires explicit human review for this PR');
 }
 
-/** needs-human describes outstanding work, while ownergate preserves the requirement. */
-export async function syncNeedsHuman(request, repo, pr, pending) {
-	if (pending) {
-		await addLabel(request, repo, pr, 'needs-human', 'fbca04', 'Waiting for explicit human approval');
-	} else {
-		const current = pr.labels?.find((label) => label.name.toLowerCase() === 'needs-human');
-		if (!current) return;
-		await request('DELETE', `/repos/${repo}/issues/${pr.number}/labels/${encodeURIComponent(current.name)}`).catch((e) => {
+const reviewLabels = {
+	'needs-human': ['fbca04', 'Waiting for explicit human approval'],
+	'needs-changes': ['d93f0b', 'A code owner requested changes']
+};
+
+/** Add the replacement first so Labelgate stays blocked throughout a transition. */
+export async function syncReviewLabels(request, repo, pr, pending) {
+	if (pending) await addLabel(request, repo, pr, pending, ...reviewLabels[pending]);
+	for (const { name } of pr.labels ?? []) {
+		const key = name.toLowerCase();
+		if (key === pending || !Object.hasOwn(reviewLabels, key)) continue;
+		await request('DELETE', `/repos/${repo}/issues/${pr.number}/labels/${encodeURIComponent(name)}`).catch((e) => {
 			if (e.status !== 404) throw e;
 		});
 	}

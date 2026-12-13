@@ -45,7 +45,7 @@ test('existing status links reach troubleshooting, including the manual label wo
 
 test('Details pages explain the specific recovery steps without reflecting input', async () => {
 	for (const [topic, action] of [
-		['label-access', /403.*add the label named in the status.*ownergate.*needs-human.*existing comments.*Pull requests and Issues.*approve/i],
+		['label-access', /403.*add the label named in the status.*ownergate.*needs-human.*needs-changes.*existing comments.*Pull requests and Issues.*approve/i],
 		['access', /administrator.*repository.*permission updates/i],
 		['rate-limit', /wait for the limit to reset/i],
 		['retry', /githubstatus\.com.*Redeliver/],

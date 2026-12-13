@@ -251,7 +251,10 @@ export function Homepage({ installed }: { installed: boolean }) {
                 </p>
                 <p>
                   Owners can approve their own PRs with <code>/approve</code> or <code>/approved</code>. Use{' '}
-                  <code>/request-changes reason</code> to block. Ownergate keeps <code>ownergate</code> as the opt-in marker and uses <code>needs-human</code> only while approval is outstanding. Approval removes <code>needs-human</code>; withdrawing it restores the label. Approvals persist across pushes.
+                  <code>/request-changes reason</code> to block.
+                  On opted-in PRs, <code>needs-human</code> asks an owner to review.
+                  A change request switches the label to <code>needs-changes</code> for the author.
+                  Pushing a fix keeps the request active. Once approved, only the <code>ownergate</code> review marker remains.
                 </p>
                 <a href="#status-help">Status help ↓</a>
               </div>
@@ -298,7 +301,7 @@ export const statusHelp = {
   'label-access': {
     title: 'GitHub denied label access',
     summary: <>GitHub returned 403 when Ownergate tried to add a review label to the pull request. The approval check stopped before it could report a verdict.</>,
-    next: <>Ask a maintainer to add the label named in the status. A pending review needs both <code>ownergate</code> and <code>needs-human</code>. This triggers a new check using the existing comments and reviews. Leave your command in place.</>,
+    next: <>Ask a maintainer to add the label named in the status. Keep <code>ownergate</code> and use <code>needs-human</code> for pending approval or <code>needs-changes</code> for requested edits. Label changes trigger a new check using the existing comments and reviews. Leave your command in place.</>,
     admin: <>The app owner should request read and write access to both Pull requests and Issues. An account or organization owner must then approve the update. Open <a href="https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps">installed GitHub Apps</a> and select Configure next to Ownergate.</>,
     verify: 'Look for a new Code owner approval status. A valid change request from a code owner should now show the owner and their reason. The label alone never grants approval.'
   },

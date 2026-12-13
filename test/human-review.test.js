@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewCommand, labelOwnergate, syncNeedsHuman } from '../src/human-review.js';
+import { reviewCommand, labelOwnergate, syncReviewLabels } from '../src/human-review.js';
 
 test('commands must occupy the leading paragraph; changes requested needs a reason', () => {
 	assert.deepEqual(reviewCommand(' /approved\n'), { state: 'APPROVED' });
@@ -35,11 +35,11 @@ test('first use provisions the repository label without configuration', async ()
 });
 
 test('an already removed needs-human label is harmless on repeated approval deliveries', async () => {
-	await syncNeedsHuman(async () => { throw Object.assign(new Error('gone'), {status: 404}); },
-		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, false);
+	await syncReviewLabels(async () => { throw Object.assign(new Error('gone'), {status: 404}); },
+		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, null);
 });
 
 test('approval removal errors propagate so the webhook can be retried', async () => {
-	await assert.rejects(() => syncNeedsHuman(async () => { throw Object.assign(new Error('denied'), {status: 403}); },
-		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, false), /denied/);
+	await assert.rejects(() => syncReviewLabels(async () => { throw Object.assign(new Error('denied'), {status: 403}); },
+		'o/r', {number: 7, labels: [{name: 'needs-human'}]}, null), /denied/);
 });

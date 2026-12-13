@@ -3,7 +3,7 @@
 
 import { CODEOWNERS_PATHS, CodeownersError, parseCodeowners } from './codeowners.js';
 import { decide, latestVerdicts, requirements } from './decide.js';
-import { commentReviews, needsHuman, labelOwnergate, syncNeedsHuman } from './human-review.js';
+import { commentReviews, needsHuman, labelOwnergate, syncReviewLabels } from './human-review.js';
 
 export function publishStatus(request, repo, sha, context, result) {
 	return request('POST', `/repos/${repo}/statuses/${sha}`, {
@@ -115,8 +115,11 @@ async function judge(request, repo, read, number, onStart) {
 	]);
 	const trusted = async (logins) =>
 		logins.includes(pr.user.login.toLowerCase()) && ownCommits(await read.commits(number), pr.commits, pr.user.login);
-	const result = await decide({ author: pr.user.login, needs, teams, verdicts, trusted });
-	if (humanReview) await syncNeedsHuman(request, repo, pr, result.state !== 'success');
+	const { changesRequested, ...result } = await decide({ author: pr.user.login, needs, teams, verdicts, trusted });
+	if (humanReview) {
+		const pending = changesRequested ? 'needs-changes' : result.state === 'success' ? null : 'needs-human';
+		await syncReviewLabels(request, repo, pr, pending);
+	}
 	return result;
 }
 
