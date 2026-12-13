@@ -248,6 +248,16 @@ test('/request-changes reason blocks an owning author until a newer approval', a
 	assert.strictEqual(next.statuses.at(-1).state, 'success');
 });
 
+test('/approve resolves a previous change request and clears only the pending label', async (t) => {
+	const pr = pull({ author: 'owner', labels: ['needs-human'] });
+	const blocked = commandComment('/request-changes Fix the tests');
+	const approval = commandComment('/approve\n', { id: 2, updated_at: '2026-12-10T11:00:00Z' });
+	const { statuses } = await send(t, { pulls: [pr], comments: [blocked, approval],
+		payload: commentPayload(approval), event: 'issue_comment' });
+	assert.strictEqual(statuses.at(-1).state, 'success');
+	assert.deepStrictEqual(pr.labels, [{ name: 'ownergate' }]);
+});
+
 test('an outsider’s change request cannot label or block an owning author’s PR', async (t) => {
 	const comment = commandComment('/request-changes Stop', { login: 'stranger' });
 	const { statuses, calls } = await send(t, { pulls: [pull({ author: 'owner' })], comments: [comment], payload: commentPayload(comment), event: 'issue_comment' });
@@ -376,7 +386,7 @@ test('/needs-human in a submitted Comment review with attribution adds the label
 	assert.strictEqual(statuses.at(-1).state, 'failure');
 });
 
-for (const [command, state] of [['/approved', 'success'], ['/request-changes Fix tests', 'failure']]) {
+for (const [command, state] of [['/approve', 'success'], ['/approved', 'success'], ['/request-changes Fix tests', 'failure']]) {
 	test(`${command} counts in a Comment review with attribution`, async (t) => {
 		const { statuses } = await send(t, { pulls: [pull({ author: 'owner', labels: ['needs-human'] })],
 			reviews: [[commentedReview(`${command}${stackFooter}`)]] });

@@ -5,7 +5,7 @@ import { reviewCommand, labelOwnergate, syncNeedsHuman } from '../src/human-revi
 test('commands must occupy the leading paragraph; changes requested needs a reason', () => {
 	assert.deepEqual(reviewCommand(' /approved\n'), { state: 'APPROVED' });
 	assert.deepEqual(reviewCommand('/request-changes Fix tests\nand docs'), { state: 'CHANGES_REQUESTED', reason: 'Fix tests\nand docs' });
-	for (const body of ['/request-changes', '/request-changes   ', '> /approved', '```\n/approved\n```', '/approved extra', 'Please /approved', '/approved\nsome text']) {
+	for (const body of ['/request-changes', '/request-changes   ', '> /approve', '> /approved', '```\n/approved\n```', '/approve extra', '/approved extra', 'Please /approved', '/approved\nsome text']) {
 		assert.equal(reviewCommand(body), null);
 	}
 });
