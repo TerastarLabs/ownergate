@@ -7,7 +7,7 @@
 		"deploy": "npx wrangler@4 deploy"
 	},
 	"dependencies": {
-		"hono": "^5.0.0"
+		"hono": "^5.0.1"
 	},
 	"devDependencies": {
 		"tsx": "^4.23.15"
