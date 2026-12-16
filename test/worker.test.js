@@ -129,21 +129,25 @@ test('posts nothing when the base branch has no CODEOWNERS', async (t) => {
 
 test('without CODEOWNERS, a command or review label adds ownergate and demands CODEOWNERS', async (t) => {
 	const cases = [
-		{ comments: [commandComment('/needs-human', { login: 'contributor' })] },
-		{ comments: [commandComment('/approve', { login: 'contributor' })] },
-		{ comments: [commandComment('/request-changes Fix it', { login: 'writer' })], permission: 'write' },
-		{ reviews: [[commentedReview('/needs-human', 'COMMENTED', 'contributor')]] },
-		{ pulls: [pull({ labels: ['needs-human'] })] }
+		[{ comments: [commandComment('/needs-human', { login: 'contributor' })] }, ['ownergate', 'needs-human']],
+		[{ comments: [commandComment('/approve', { login: 'contributor' })] }, ['ownergate']],
+		[{ comments: [commandComment('/request-changes Fix it', { login: 'writer' })], permission: 'write' }, ['ownergate', 'needs-changes']],
+		[{ reviews: [[commentedReview('/needs-human', 'COMMENTED', 'contributor')]] }, ['ownergate', 'needs-human']],
+		[{ pulls: [pull({ labels: ['needs-human'] })] }, ['needs-human', 'ownergate']],
+		// The newest command wins: approving after asking for review clears needs-human
+		[{ pulls: [pull({ labels: ['ownergate', 'needs-human'] })], comments: [
+			commandComment('/needs-human', { login: 'contributor' }),
+			commandComment('/approved', { id: 2, login: 'contributor', updated_at: '2026-12-11T10:00:00Z' })] }, ['ownergate']]
 	];
-	for (const options of cases) {
-		const { statuses, calls, res } = await send(t, { codeowners: '', ...options });
+	for (const [options, labels] of cases) {
+		const pulls = options.pulls ?? [pull()];
+		const { statuses, res } = await send(t, { codeowners: '', ...options, pulls });
 		assert.strictEqual(res.status, 200);
 		assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'failure']);
 		assert.match(statuses.at(-1).description, /no CODEOWNERS/);
 		assert.ok(statuses.at(-1).description.length <= 140);
 		assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/codeowners');
-		const writes = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues/7/labels'));
-		assert.deepStrictEqual(writes.map((c) => c.body), [{ labels: ['ownergate'] }]);
+		assert.deepStrictEqual(pulls[0].labels.map((l) => l.name), labels);
 	}
 });
 

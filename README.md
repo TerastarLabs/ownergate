@@ -82,7 +82,7 @@ Human review is opt-in. Rules without it keep the automatic owning-author approv
 - **Automatically when a file matches** — add `#: require human` immediately before a CODEOWNERS rule on the base branch. A matching changed path (including either side of a rename) adds `ownergate` to the PR. That opt-in stays even if a later push reverts the file.
 - **Manually for a PR** — apply `ownergate`, or have the author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Applying the older `needs-human` label still opts in and adds `ownergate` automatically. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
 
-If the base branch has no CODEOWNERS, an `ownergate` or `needs-human` label, or a `/needs-human`, `/approve`, `/approved` or `/request-changes reason` command from the author or someone with write access, still opts the PR in. Ownergate adds `ownergate` and fails **Code owner approval** until CODEOWNERS exists on the base branch, because nobody can approve without owners.
+If the base branch has no CODEOWNERS, an `ownergate` or `needs-human` label, or a `/needs-human`, `/approve`, `/approved` or `/request-changes reason` command from the author or someone with write access, still opts the PR in. Ownergate adds `ownergate` and fails **Code owner approval** until CODEOWNERS exists on the base branch, because nobody can approve without owners. The newest command also sets the review label: `/needs-human` adds `needs-human`, `/request-changes` adds `needs-changes`, and `/approve` leaves only `ownergate`.
 
 On an opted-in PR, the labels show whose turn it is.
 
