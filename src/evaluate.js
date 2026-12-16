@@ -3,7 +3,7 @@
 
 import { CODEOWNERS_PATHS, CodeownersError, parseCodeowners } from './codeowners.js';
 import { decide, latestVerdicts, requirements } from './decide.js';
-import { commentReviews, needsHuman, labelOwnergate, syncReviewLabels } from './human-review.js';
+import { commentReviews, needsHuman, labelOwnergate, ownerlessOptIn, syncReviewLabels } from './human-review.js';
 
 export function publishStatus(request, repo, sha, context, result) {
 	return request('POST', `/repos/${repo}/statuses/${sha}`, {
@@ -109,9 +109,12 @@ async function judge(request, repo, read, number, onStart) {
 		// Without owners nobody can approve. Any command or review label still shows the PR was meant
 		// to be gated, so mark it and block until the repository names its owners.
 		const { commandSources } = await discussion(request, repo, number);
-		if (!(await needsHuman(request, repo, pr, commandSources, ['NEEDS_HUMAN', 'CHANGES_REQUESTED', 'APPROVED']))) return null;
+		const optIn = await ownerlessOptIn(request, repo, pr, commandSources);
+		if (!optIn) return null;
 		await onStart();
 		await labelOwnergate(request, repo, pr);
+		// An approval asks for no further review, so it leaves only the marker.
+		if (optIn.pending !== undefined) await syncReviewLabels(request, repo, pr, optIn.pending || null);
 		return NO_CODEOWNERS;
 	}
 	await onStart();

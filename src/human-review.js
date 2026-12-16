@@ -19,27 +19,51 @@ export function commentReviews(comments) {
 	});
 }
 
-/**
- * Authors and repository writers can opt a PR in. File rules are handled by the caller.
- * `states` are the commands that count as opting in.
- */
-export async function needsHuman(request, repo, pr, comments, states = ['NEEDS_HUMAN', 'CHANGES_REQUESTED']) {
-	if (pr.labels?.some((label) => ['ownergate', 'needs-human'].includes(label.name.toLowerCase()))) return true;
-	const checked = new Set();
-	for (const comment of comments) {
-		const activate = states.includes(reviewCommand(comment.body)?.state);
-		if (!activate || comment.user?.type !== 'User') continue;
-		const login = comment.user.login.toLowerCase();
+/** Whether a commenter may opt a PR in: its author, or anyone with repository write access. */
+function gatekeeper(request, repo, pr) {
+	const known = new Map();
+	return async (user) => {
+		if (user?.type !== 'User') return false;
+		const login = user.login.toLowerCase();
 		if (login === pr.user.login.toLowerCase()) return true;
-		if (checked.has(login)) continue;
-		checked.add(login);
-		const access = await request('GET', `/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).catch((e) => {
-			if (e.status === 404) return null;
-			throw e;
-		});
-		if (['admin', 'maintain', 'write'].includes(access?.permission)) return true;
+		if (!known.has(login)) {
+			const access = await request('GET', `/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`).catch((e) => {
+				if (e.status === 404) return null;
+				throw e;
+			});
+			known.set(login, ['admin', 'maintain', 'write'].includes(access?.permission));
+		}
+		return known.get(login);
+	};
+}
+
+const labelled = (pr) => pr.labels?.some((label) => ['ownergate', 'needs-human'].includes(label.name.toLowerCase())) ?? false;
+
+/** Authors and repository writers can opt a PR in. File rules are handled by the caller. */
+export async function needsHuman(request, repo, pr, comments) {
+	if (labelled(pr)) return true;
+	const allowed = gatekeeper(request, repo, pr);
+	for (const comment of comments) {
+		if (['NEEDS_HUMAN', 'CHANGES_REQUESTED'].includes(reviewCommand(comment.body)?.state) && await allowed(comment.user)) return true;
 	}
 	return false;
+}
+
+/**
+ * Without CODEOWNERS there are no owners to check, so any command from the author or a writer shows
+ * the PR was meant to be gated. Returns null when nothing opted in, otherwise the review label the
+ * newest such command implies: `false` clears them, `undefined` leaves the labels as they are.
+ */
+export async function ownerlessOptIn(request, repo, pr, comments) {
+	const allowed = gatekeeper(request, repo, pr);
+	let latest;
+	for (const comment of comments) {
+		const state = reviewCommand(comment.body)?.state;
+		if (!state || !(await allowed(comment.user))) continue;
+		if (!latest || comment.updated_at >= latest.at) latest = { state, at: comment.updated_at };
+	}
+	if (!latest) return labelled(pr) ? { pending: undefined } : null;
+	return { pending: { NEEDS_HUMAN: 'needs-human', CHANGES_REQUESTED: 'needs-changes', APPROVED: false }[latest.state] };
 }
 
 /** Provision and add one label without replacing unrelated labels. */
