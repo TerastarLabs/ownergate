@@ -271,7 +271,8 @@ export function Homepage({ installed }: { installed: boolean }) {
                 <div>
                   <h3>Waiting for an owner</h3>
                   <p>Ask the named owner to review the changes. An owner can comment <code>/approved</code> after
-                    review, including on their own PR.</p>
+                    review, including on their own PR. If the status asks for CODEOWNERS,{' '}
+                    <a href="/status/codeowners">add one to the base branch</a>.</p>
                 </div>
                 <div>
                   <h3>Unable to check</h3>
@@ -304,6 +305,13 @@ export const statusHelp = {
     next: <>Ask a maintainer to add the label named in the status. Keep <code>ownergate</code> and use <code>needs-human</code> for pending approval or <code>needs-changes</code> for requested edits. Label changes trigger a new check using the existing comments and reviews. Leave your command in place.</>,
     admin: <>The app owner should request read and write access to both Pull requests and Issues. An account or organization owner must then approve the update. Open <a href="https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps">installed GitHub Apps</a> and select Configure next to Ownergate.</>,
     verify: 'Look for a new Code owner approval status. A valid change request from a code owner should now show the owner and their reason. The label alone never grants approval.'
+  },
+  codeowners: {
+    title: 'Add a CODEOWNERS file',
+    summary: <>This pull request was opted into Ownergate with a review label or a <code>/needs-human</code>, <code>/approve</code> or <code>/request-changes</code> command, but its base branch has no CODEOWNERS. Without owners, nobody can approve it.</>,
+    next: <>Add <code>.github/CODEOWNERS</code> to the base branch, for example <code>* @your-login</code>. Ownergate reads the base branch, so a CODEOWNERS file added by this pull request does not count.</>,
+    admin: <>If the opt-in was a mistake, remove the <code>ownergate</code> label and any pending review label, then delete the commands. The failed status stays on this commit until the next push.</>,
+    verify: 'After CODEOWNERS lands on the base branch, push, comment a command or re-apply a label to trigger a new check. The status should then name the owners it is waiting for.'
   },
   access: {
     title: 'Check GitHub App access',

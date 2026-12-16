@@ -19,12 +19,15 @@ export function commentReviews(comments) {
 	});
 }
 
-/** Authors and repository writers can opt a PR in. File rules are handled by the caller. */
-export async function needsHuman(request, repo, pr, comments) {
+/**
+ * Authors and repository writers can opt a PR in. File rules are handled by the caller.
+ * `states` are the commands that count as opting in.
+ */
+export async function needsHuman(request, repo, pr, comments, states = ['NEEDS_HUMAN', 'CHANGES_REQUESTED']) {
 	if (pr.labels?.some((label) => ['ownergate', 'needs-human'].includes(label.name.toLowerCase()))) return true;
 	const checked = new Set();
 	for (const comment of comments) {
-		const activate = ['NEEDS_HUMAN', 'CHANGES_REQUESTED'].includes(reviewCommand(comment.body)?.state);
+		const activate = states.includes(reviewCommand(comment.body)?.state);
 		if (!activate || comment.user?.type !== 'User') continue;
 		const login = comment.user.login.toLowerCase();
 		if (login === pr.user.login.toLowerCase()) return true;
