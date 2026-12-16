@@ -76,7 +76,26 @@ export function ownCommits(commits, total, author) {
 	);
 }
 
-/** One PR's verdict, or null if its base has no CODEOWNERS. Reviews are always read afresh. */
+export const NO_CODEOWNERS = {
+	state: 'failure',
+	description: 'Human review was requested, but the base branch has no CODEOWNERS. Add one that names the owners.',
+	target_url: 'https://ownergate.terastar.net/status/codeowners'
+};
+
+/** Comments and Comment reviews that may carry a command, plus the reviews themselves. */
+async function discussion(request, repo, number) {
+	const comments = await list(request, `/repos/${repo}/issues/${number}/comments`);
+	const reviews = await list(request, `/repos/${repo}/pulls/${number}/reviews`);
+	// GitHub sends a Comment review as pull_request_review, not issue_comment.
+	// Reuse the reviews we already fetch, excluding pending and dismissed review commands.
+	const commandSources = [...comments, ...reviews.filter((r) => r.state === 'COMMENTED').map((r) => ({ ...r, updated_at: r.submitted_at }))];
+	return { reviews, commandSources };
+}
+
+/**
+ * One PR's verdict, or null if its base has no CODEOWNERS and nobody asked for Ownergate.
+ * Reviews are always read afresh.
+ */
 async function judge(request, repo, read, number, onStart) {
 	const pr = await read.details(number);
 	let rules;
@@ -86,18 +105,22 @@ async function judge(request, repo, read, number, onStart) {
 		if (e instanceof CodeownersError) return { state: 'failure', description: e.message.slice(0, 140) };
 		throw e;
 	}
-	if (!rules) return null;
+	if (!rules) {
+		// Without owners nobody can approve. Any command or review label still shows the PR was meant
+		// to be gated, so mark it and block until the repository names its owners.
+		const { commandSources } = await discussion(request, repo, number);
+		if (!(await needsHuman(request, repo, pr, commandSources, ['NEEDS_HUMAN', 'CHANGES_REQUESTED', 'APPROVED']))) return null;
+		await onStart();
+		await labelOwnergate(request, repo, pr);
+		return NO_CODEOWNERS;
+	}
 	await onStart();
 	if (!rules.some((r) => r.owners.length)) return { state: 'failure', description: 'No owners found in CODEOWNERS' };
 
 	const files = await read.files(number);
 	if (files.length < pr.changed_files) return { state: 'failure', description: 'Too many changed files to check' };
 	const renames = new Map(files.filter((f) => f.previous_filename).map((f) => [f.previous_filename, f.filename]));
-	const comments = await list(request, `/repos/${repo}/issues/${number}/comments`);
-	const reviews = await list(request, `/repos/${repo}/pulls/${number}/reviews`);
-	// GitHub sends a Comment review as pull_request_review, not issue_comment.
-	// Reuse the reviews we already fetch, excluding pending and dismissed review commands.
-	const commandSources = [...comments, ...reviews.filter((r) => r.state === 'COMMENTED').map((r) => ({ ...r, updated_at: r.submitted_at }))];
+	const { reviews, commandSources } = await discussion(request, repo, number);
 	const paths = [...files.map((f) => f.filename), ...renames.keys()];
 	const matchedHumanRule = requirements(rules, paths).some((n) => n.human);
 	const humanReview = matchedHumanRule || await needsHuman(request, repo, pr, commandSources);

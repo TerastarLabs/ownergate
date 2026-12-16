@@ -23,7 +23,7 @@ For agent instruction and spec files, pair it with [Linegate](https://linegate.t
 ## Add a repo
 
 1. **Install [TerastarLabs Ownergate](https://github.com/apps/terastarlabs-ownergate/installations/new)** on the account and select the repositories to protect. Private repositories are supported; enforcement depends on your GitHub plan.
-2. **Add or confirm CODEOWNERS on the default branch.** For example, `.github/CODEOWNERS` containing `* @your-login`. Without CODEOWNERS, the app publishes no status.
+2. **Add or confirm CODEOWNERS on the default branch.** For example, `.github/CODEOWNERS` containing `* @your-login`. Without CODEOWNERS, the app publishes no status unless a PR is opted into human review, which then fails until CODEOWNERS is added.
 3. **Require the app's status.** In the default branch's ruleset or branch protection, require **Code owner approval**, selecting **TerastarLabs Ownergate** as the source. If the status is not yet available to select, open or reopen a PR first. Turn off **Require review from Code Owners** and set required review approvals to 0 if Ownergate should be the only review gate; other review requirements remain independent.
 4. **Open a PR**, or close and reopen an existing one, to trigger evaluation. Find **Code owner approval** in the checks summary near the merge button on the **Conversation** tab. It is a commit status, with no separate check run or logs in the Checks tab.
 
@@ -81,6 +81,8 @@ Human review is opt-in. Rules without it keep the automatic owning-author approv
 
 - **Automatically when a file matches** — add `#: require human` immediately before a CODEOWNERS rule on the base branch. A matching changed path (including either side of a rename) adds `ownergate` to the PR. That opt-in stays even if a later push reverts the file.
 - **Manually for a PR** — apply `ownergate`, or have the author or someone with repository write access comment `/needs-human` or `/request-changes reason`. Applying the older `needs-human` label still opts in and adds `ownergate` automatically. An owner's explicit change request blocks even when human review wasn't already enabled, including on their own PR.
+
+If the base branch has no CODEOWNERS, an `ownergate` or `needs-human` label, or a `/needs-human`, `/approve`, `/approved` or `/request-changes reason` command from the author or someone with write access, still opts the PR in. Ownergate adds `ownergate` and fails **Code owner approval** until CODEOWNERS exists on the base branch, because nobody can approve without owners.
 
 On an opted-in PR, the labels show whose turn it is.
 
@@ -177,6 +179,7 @@ Set a `STATUS_CONTEXT` variable to change the status name.
 
 ## Troubleshooting
 
+- **Human review was requested, but the base branch has no CODEOWNERS** — Add CODEOWNERS to the base branch, then push or comment to trigger a new check. A CODEOWNERS file added by the PR itself does not count.
 - **No status:** confirm the app is installed for this repository and CODEOWNERS exists on the PR's base branch, then reopen the PR. Check the app's **Advanced** page for failed webhook deliveries.
 - **GitHub 403 when adding a PR label** — A maintainer can add the label named in the status manually. This triggers a new evaluation of existing commands and reviews. Keep `ownergate` and use `needs-human` for pending approval or `needs-changes` for requested edits. The app owner should check **Pull requests** and **Issues** read and write access under **Permissions & events**. The account or organization owner must also [review the installation](https://docs.github.com/en/apps/using-github-apps/reviewing-and-modifying-installed-github-apps) and approve pending changes. A grant of Issues write access alone can still fail on PRs.
 - **Other errors** — Read the operation and GitHub response code on the status. **Details** opens recovery steps for that error. If the status reports a rate limit, wait for it to reset before retrying. A push or review triggers a new evaluation. For support, share the time and `Ref` code with the app owner, who can search the Worker logs for that reference. Keep private repository data out of public reports.

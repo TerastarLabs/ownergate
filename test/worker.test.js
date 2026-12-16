@@ -127,6 +127,46 @@ test('posts nothing when the base branch has no CODEOWNERS', async (t) => {
 	assert.deepStrictEqual(statuses, []);
 });
 
+test('without CODEOWNERS, a command or review label adds ownergate and demands CODEOWNERS', async (t) => {
+	const cases = [
+		{ comments: [commandComment('/needs-human', { login: 'contributor' })] },
+		{ comments: [commandComment('/approve', { login: 'contributor' })] },
+		{ comments: [commandComment('/request-changes Fix it', { login: 'writer' })], permission: 'write' },
+		{ reviews: [[commentedReview('/needs-human', 'COMMENTED', 'contributor')]] },
+		{ pulls: [pull({ labels: ['needs-human'] })] }
+	];
+	for (const options of cases) {
+		const { statuses, calls, res } = await send(t, { codeowners: '', ...options });
+		assert.strictEqual(res.status, 200);
+		assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'failure']);
+		assert.match(statuses.at(-1).description, /no CODEOWNERS/);
+		assert.ok(statuses.at(-1).description.length <= 140);
+		assert.strictEqual(statuses.at(-1).target_url, 'https://ownergate.terastar.net/status/codeowners');
+		const writes = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/issues/7/labels'));
+		assert.deepStrictEqual(writes.map((c) => c.body), [{ labels: ['ownergate'] }]);
+	}
+});
+
+test('without CODEOWNERS, an existing ownergate label keeps failing without relabelling', async (t) => {
+	const { statuses, calls } = await send(t, { codeowners: '', pulls: [pull({ labels: ['ownergate'] })] });
+	assert.deepStrictEqual(statuses.map((s) => s.state), ['pending', 'failure']);
+	assert.ok(!calls.some((c) => c.method === 'POST' && c.path.endsWith('/labels')));
+});
+
+test('without CODEOWNERS, commands from bots and readers do not opt a PR in', async (t) => {
+	for (const comment of [commandComment('/needs-human', { login: 'stranger' }), commandComment('/approve', { login: 'contributor', type: 'Bot' })]) {
+		const { statuses, calls } = await send(t, { codeowners: '', comments: [comment] });
+		assert.deepStrictEqual(statuses, []);
+		assert.ok(!calls.some((c) => c.method === 'POST' && c.path.endsWith('/labels')));
+	}
+});
+
+test('with CODEOWNERS, /approve alone still does not opt a PR into human review', async (t) => {
+	const { statuses, calls } = await send(t, { pulls: [pull({ author: 'owner' })], comments: [commandComment('/approve')] });
+	assert.strictEqual(statuses.at(-1).state, 'success');
+	assert.ok(!calls.some((c) => c.method === 'POST' && c.path.endsWith('/labels')));
+});
+
 test('an API failure replaces pending with an error and fails the delivery for redelivery', async (t) => {
 	t.mock.method(console, 'error', () => {});
 	const { statuses, res } = await send(t, { errors: { '/repos/o/r/pulls/7/reviews': 403 } });
