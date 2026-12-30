@@ -69,6 +69,7 @@ test('the app navigation matches the Terastar Labs directory and marks Ownergate
 	const html = await response.text();
 	const family = html.match(/<div class="family">([\s\S]*?)<\/div>/)?.[1];
 	assert.ok(family);
+	assert.match(family, /Terastar Labs\s*<svg\b[^>]*aria-hidden="true"[^>]*>\s*<path\b/);
 	assert.deepStrictEqual([...family.matchAll(/href="([^"]+)"/g)].map(match => match[1]), [
 		'https://terastar.net/',
 		'https://focusvigil.com/',

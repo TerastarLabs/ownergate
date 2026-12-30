@@ -32,15 +32,19 @@ a{color:inherit;text-underline-offset:5px}
 a:hover{opacity:.8}
 .wrap{width:min(1120px,89%);margin:auto}
 header{background:var(--ink);color:white}
-nav,.brand,.row,footer,.actions{display:flex;align-items:center;gap:22px}
+nav,.row,footer,.actions{display:flex;align-items:center;gap:22px}
 .family{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-.family a{display:inline-flex;align-items:center;gap:6px;min-height:34px;font-size:14px;color:#c5d8d8}
+.family a{gap:6px;font-size:14px;color:#c5d8d8}
 .family .publisher{color:#f6fbff;font-weight:700;white-space:nowrap}
+.publisher svg{width:1em;height:1em}
 .family .vigil{--dot:var(--vigil)}.family .labelgate{--dot:var(--labelgate)}
 .family .ownergate{--dot:var(--ownergate)}.family .linegate{--dot:var(--linegate)}
 .family a:not(.publisher):before{content:"";border-radius:50%;background:var(--dot);width:8px;height:8px}
-.family a[aria-current],.family a:hover{text-decoration:underline}
-.family a[aria-current]{color:var(--dot)}
+.family a[aria-current]{color:var(--dot);text-decoration:underline}
+@media(width > 1150px){
+  nav{display:grid;grid-template-columns:1fr auto 1fr;justify-items:start}
+  nav>:last-child{justify-self:end}
+}
 @media(max-width:1150px){
   nav{flex-wrap:wrap;row-gap:10px}
   .family{order:3;width:100%;justify-content:space-between;gap:4px 10px}
@@ -57,11 +61,14 @@ nav,.brand,.row,footer,.actions{display:flex;align-items:center;gap:22px}
   .family a:not(.publisher):before{width:6px;height:6px}
 }
 nav,footer{justify-content:space-between;padding:24px 0}
-nav{border-bottom:1px solid #ffffff25}
+nav{line-height:1.5;border-bottom:1px solid #ffffff25}
+nav a{display:inline-flex;align-items:center;min-height:34px;font-size:.94rem}
+nav a:hover{opacity:1;text-decoration:underline}
 nav a:focus-visible{outline-color:var(--accent)}
-nav a,footer a{font-weight:600;font-size:15px;text-decoration:none}
+nav a,footer a{font-weight:600;text-decoration:none}
+footer a{font-size:15px}
 .brand img{border-radius:25%;box-shadow:-3px 3px var(--offset)}
-.brand{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:750}
+.brand{gap:10px;font-size:23px;letter-spacing:-.045em;line-height:1.14;font-weight:750}
 .hero,.split{display:grid;grid-template-columns:1.12fr 1fr;gap:7%;align-items:center;padding:86px 0 100px}
 h1,h2,h3{line-height:1.08;letter-spacing:-.045em;text-wrap:balance}
 h1{font-size:clamp(42px,5vw,68px)}
@@ -118,7 +125,10 @@ function Family({ help = false }: { help?: boolean }) {
   return (
     <div class="family">
       <a class="publisher" href="https://terastar.net/">
-        <img src={star} width="24" height="24" alt="" />Terastar Labs <span aria-hidden="true">↗</span>
+        <img src={star} width="24" height="24" alt="" />Terastar Labs
+        <svg aria-hidden="true" viewBox="0 0 14 14" fill="none" stroke="currentColor">
+          <path d="M1 13 13 1M9 1.25 13 1l-.25 4" />
+        </svg>
       </a>
       <a class="vigil" href="https://focusvigil.com/">Vigil</a>
       <a class="labelgate" href="https://labelgate.terastar.net/">Labelgate</a>
