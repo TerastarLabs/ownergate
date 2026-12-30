@@ -63,3 +63,22 @@ test('Details pages explain the specific recovery steps without reflecting input
 		assert.strictEqual((await get(`status/${topic}`)).status, 404);
 	}
 });
+
+test('the app navigation matches the Terastar Labs directory and marks Ownergate as current', async () => {
+	const response = await worker.fetch(new Request('https://ownergate.example/'));
+	const html = await response.text();
+	const family = html.match(/<div class="family">([\s\S]*?)<\/div>/)?.[1];
+	assert.ok(family);
+	assert.deepStrictEqual([...family.matchAll(/href="([^"]+)"/g)].map(match => match[1]), [
+		'https://terastar.net/',
+		'https://focusvigil.com/',
+		'https://labelgate.terastar.net/',
+		'https://ownergate.terastar.net/',
+		'https://linegate.terastar.net/',
+	]);
+	assert.strictEqual(family.match(/aria-current=/g)?.length, 1);
+	assert.match(family, /aria-current="page">Ownergate</);
+	assert.match(html, /--ownergate:#92bdff/);
+	assert.match(html, /--accent:var\(--ownergate\)/);
+	assert.match(html, /fill%3D%22%2392bdff%22/);
+});
