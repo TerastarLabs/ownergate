@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 import worker from '../src/index.tsx';
 
 const get = (query = '') => worker.fetch(new Request(`https://ownergate.example/${query}`));
@@ -82,4 +83,20 @@ test('the app navigation matches the Terastar Labs directory and marks Ownergate
 	assert.match(html, /--ownergate:#92bdff/);
 	assert.match(html, /--accent:var\(--ownergate\)/);
 	assert.match(html, /fill%3D%22%2392bdff%22/);
+});
+
+test('shared links show a preview image that exists, and the footer links to the privacy policy', async () => {
+	const home = await (await get()).text();
+	const status = await (await get('status/retry')).text();
+	for (const html of [home, status]) {
+		assert.match(html, /<meta property="og:title" content="[^"]*Ownergate[^"]*"/);
+		assert.match(html, /<meta property="og:description" content="[^"]+"/);
+		assert.match(html, /<meta name="twitter:card" content="summary_large_image"/);
+		assert.match(html, /<meta property="og:image" content="https:\/\/ownergate\.terastar\.net\/social\.png"/);
+	}
+	assert.match(home, /<meta property="og:url" content="https:\/\/ownergate\.terastar\.net\/"/);
+	assert.match(home, /<footer>[\s\S]*href="https:\/\/terastar\.net\/ownergate\/privacy"/);
+	const image = readFileSync(new URL('../public/social.png', import.meta.url));
+	assert.strictEqual(image.toString('latin1', 1, 4), 'PNG');
+	assert.deepStrictEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [1200, 630]);
 });

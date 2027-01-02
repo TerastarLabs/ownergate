@@ -145,6 +145,25 @@ export function justInstalled(url: URL) {
   );
 }
 
+/** What a link to the page shows when someone shares it. The image is public/social.png. */
+function Preview({ title, description, url }: { title: string; description: string; url?: string }) {
+  return (
+    <>
+      <meta name="description" content={description} />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Ownergate by Terastar Labs" />
+      <meta property="og:title" content={title} />
+      <meta property="og:description" content={description} />
+      {url && <meta property="og:url" content={url} />}
+      <meta property="og:image" content="https://ownergate.terastar.net/social.png" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content="Ownergate: a pull request waiting for approval from @shop/api, who own the changed API files" />
+      <meta name="twitter:card" content="summary_large_image" />
+    </>
+  );
+}
+
 export function Homepage({ installed }: { installed: boolean }) {
   return (
     <>
@@ -154,9 +173,10 @@ export function Homepage({ installed }: { installed: boolean }) {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>Ownergate — Your code. Your owners. Your approval rules.</title>
-          <meta
-            name="description"
-            content="Require approval from the code owners. Own the files you changed? You already count. Ownergate follows your CODEOWNERS file without an admin bypass."
+          <Preview
+            title="Ownergate — Your code. Your owners. Your approval rules."
+            description="Require approval from the code owners. Own the files you changed? You already count. Ownergate follows your CODEOWNERS file without an admin bypass."
+            url="https://ownergate.terastar.net/"
           />
           <link rel="canonical" href="https://ownergate.terastar.net/" />
           <link rel="icon" type="image/svg+xml" href={icon} />
@@ -346,6 +366,7 @@ export function Homepage({ installed }: { installed: boolean }) {
             <footer>
               <strong>Ownergate by Terastar Labs</strong>
               <a href="https://github.com/TerastarLabs/ownergate">Source {'&'} docs</a>
+              <a href="https://terastar.net/ownergate/privacy">Privacy</a>
               <a class="button" href={install}>
                 Install on GitHub ↗
               </a>
@@ -411,6 +432,10 @@ export function StatusPage({ help }: { help: (typeof statusHelp)[keyof typeof st
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>{help.title} · Ownergate</title>
+          <Preview
+            title={`${help.title} · Ownergate`}
+            description="What this Code owner approval status means and how to fix it."
+          />
           <link rel="icon" type="image/svg+xml" href={icon} />
           <style>{raw(css)}</style>
         </head>

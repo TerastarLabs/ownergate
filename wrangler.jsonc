@@ -3,6 +3,8 @@
 	"account_id": "aa865722610003422984a7f47a4a5895",
 	"routes": [{ "pattern": "ownergate.terastar.net", "custom_domain": true }],
 	"main": "src/index.tsx",
+	// Files here are served before the Worker runs: the image shown when someone shares a link
+	"assets": { "directory": "./public" },
 	// Leave the React JSX factory unset so tsconfig.json's hono/jsx runtime is used
 	"jsx_factory": "",
 	"jsx_fragment": "",
