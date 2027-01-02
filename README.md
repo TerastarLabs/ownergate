@@ -4,7 +4,7 @@
 
 Ownergate is a GitHub App hosted on Cloudflare Workers. It reads your CODEOWNERS file and publishes a **Code owner approval** commit status on pull requests. Files you own need no second reviewer on your own PRs; changes to other owners' files still need their approval.
 
-[Install the app](https://github.com/apps/terastarlabs-ownergate/installations/new) · [Product and setup](https://ownergate.terastar.net/) · [Source](https://github.com/TerastarLabs/ownergate)
+[Install the app](https://github.com/apps/terastarlabs-ownergate/installations/new) · [Product and setup](https://ownergate.terastar.net/) · [Source](https://github.com/TerastarLabs/ownergate) · [Privacy](https://terastar.net/ownergate/privacy)
 
 Repositories using the hosted app need no workflow files, webhook configuration, or repository secrets. The app uses a single shared webhook and never runs code from a pull request or stores repository data. Labels, comments, and reviews in GitHub hold all review state; there is no database to configure.
 
